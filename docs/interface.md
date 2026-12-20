@@ -16,7 +16,7 @@ Validée sur la [maquette interactive](maquette.html), puis écrite en Rust à l
 - **Flux** à gauche, avec le compteur de non lus. « Tous les flux » et « À lire plus tard » sont en tête.
 - **Articles** au centre, du plus récent au plus ancien. La première image de l'article s'affiche à droite du titre. Un point d'accent marque les non lus. Un article qui sort par le haut quand on fait défiler la liste passe en lu, et les derniers aussi une fois arrivé au bout. Dans « À lire plus tard », seul un article ouvert passe en lu.
   Les articles lus sont masqués. Ceux qu'on vient de lire restent en place, grisés, et partent quand on clique dans la colonne des flux, qu'on actualise ou qu'on relance l'appli : la liste ne bouge pas sous la souris. « À lire plus tard » montre toujours tout. Un réglage permet d'afficher tous les articles lus.
-  Un défilement qui marque 10 articles ou plus propose « Annuler » pendant 7 secondes. Un article remis en non lu à la main n'est plus repris par le défilement jusqu'à la fermeture de l'appli. Au survol, un marque-page garde l'article pour plus tard sans l'ouvrir ; il reste visible sur les articles gardés.
+  « Tout marquer lu », dans la barre du haut, marque la liste affichée : tous les flux, un dossier ou un flux. « Annuler » reste affiché 7 secondes. Un défilement qui marque 10 articles ou plus propose « Annuler » pendant 7 secondes. Un article remis en non lu à la main n'est plus repris par le défilement jusqu'à la fermeture de l'appli. Au survol, un marque-page garde l'article pour plus tard sans l'ouvrir ; il reste visible sur les articles gardés.
 - **Lecture** à droite, sur toute la hauteur, sans aucune commande visible par défaut.
 
 Un flux se supprime seulement dans « Gérer les flux », pour éviter un clic malheureux. Les réglages s'ouvrent à la place de la lecture.
@@ -60,6 +60,7 @@ Les palettes partent de `theme.rs` de DotPlayer. Le texte secondaire du thème T
 | J | article suivant |
 | K | article précédent |
 | Entrée | ouvrir dans le navigateur |
+| Maj + A | tout marquer comme lu |
 | U | remettre l'article en non lu, ou en lu |
 | E | [exporter en Markdown](export-markdown.md) |
 | S | lire plus tard, ou retirer l'article |

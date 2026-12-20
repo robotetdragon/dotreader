@@ -39,6 +39,5 @@ $env:DOTREADER_PAGE="https://adresse-de-l-article"; cargo test sonde -- --ignore
 ## Pas encore vérifié
 
 - Le fonctionnement sous Linux : la compilation croisée passe, l'appli n'y a jamais été lancée.
-- La fabrication par GitHub : elle n'a pas encore tourné.
 
 Related: [Architecture](architecture.md), [Avancement](avancement.md)

@@ -117,7 +117,7 @@ enum Annulation {
     Flux(Retire),
     /// Article retiré de « À lire plus tard ».
     PlusTard(String),
-    /// Articles passés en lu par un long défilement.
+    /// Articles passés en lu d'un coup, par un long défilement ou « Tout marquer lu ».
     Lus(Vec<String>),
     /// Adresses ajoutées par un import.
     Import(Vec<String>),
@@ -835,6 +835,30 @@ impl App {
         self.sale_abos = true;
     }
 
+    /// Les articles non lus de la liste affichée. Aucun pour « À lire plus tard », qui se vide à la main.
+    fn a_marquer(&self) -> Vec<String> {
+        if self.choix == Choix::Sauvegardes || self.page == Page::Flux {
+            return vec![];
+        }
+        self.visibles().into_iter().map(|i| &self.articles[i].id).filter(|id| !self.abos.lus.contains_key(*id)).cloned().collect()
+    }
+
+    fn marque_tout(&mut self, ctx: &Context) {
+        let ids = self.a_marquer();
+        if ids.is_empty() {
+            return;
+        }
+        for id in &ids {
+            self.abos.marque_lu(id);
+            self.tenus.remove(id);
+        }
+        self.sale_abos = true;
+        self.defiles.0.clear();
+        self.range_lus();
+        let texte = if ids.len() == 1 { "1 article marqué lu".into() } else { format!("{} articles marqués lus", ids.len()) };
+        self.message = Some(Message { texte, fin: ctx.input(|i| i.time) + 7.0, annule: Some(Annulation::Lus(ids)) });
+    }
+
     /// Le défilement a dépassé ces articles. S'il en emporte beaucoup, on propose de revenir en arrière.
     fn depasse(&mut self, ctx: &Context, ids: Vec<String>) {
         const BEAUCOUP: usize = 10;
@@ -1222,6 +1246,10 @@ impl App {
             self.range_lus();
             self.actualise(ctx);
         }
+        let maj = ctx.input(|i| i.modifiers.shift);
+        if maj && p(Key::A) {
+            self.marque_tout(ctx);
+        }
         let zoom: f32 = ctx.input(|i| {
             let mut z = 0.0;
             for e in &i.events {
@@ -1250,7 +1278,7 @@ impl App {
         if p(Key::F) {
             self.seul = !self.seul;
         }
-        if p(Key::A) {
+        if !maj && p(Key::A) {
             self.tiroir = !self.tiroir;
         }
         // Entrée et Espace actionnent le bouton qui a le focus, s'il y en a un
@@ -1335,6 +1363,17 @@ impl App {
         if b.clicked() {
             self.range_lus();
             self.actualise(&ctx);
+        }
+        if !self.a_marquer().is_empty() {
+            let t = "Tout marquer lu";
+            let l = dessin::largeur(ui, t, theme::mono(13.0));
+            let z = Rect::from_min_size(pos2(re.right() + 10.0, y - 13.0), vec2(l + 12.0, 26.0));
+            let b = dessin::bouton(ui, z, Id::new("tout-lu"), "Tout marquer comme lu").on_hover_text("Marque lus tous les articles de la liste (Maj + A)");
+            ui.painter().text(z.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, t, theme::mono(13.0), if b.hovered() { p.ink } else { p.dim });
+            dessin::contour_focus(ui, p, &b, 6.0);
+            if b.clicked() {
+                self.marque_tout(&ctx);
+            }
         }
 
         for (i, nom) in ["Fermer", "Agrandir", "Réduire"].into_iter().enumerate() {
@@ -2285,6 +2324,7 @@ impl App {
                 ("Entrée", "Ouvrir dans le navigateur"),
                 ("S", "Lire plus tard, ou retirer"),
                 ("U", "Remettre en non lu, ou en lu"),
+                ("Maj + A", "Tout marquer comme lu"),
                 ("E", "Exporter en Markdown"),
                 ("F", "Lecture seule"),
                 ("A", "Confort de lecture"),

@@ -26,9 +26,10 @@ icon: LiListChecks
 - [x] Ajout : au bout d'un article, la molette passe au suivant
 - [x] Ajout : articles lus masqués dans la liste
 - [x] Ajout : remettre en non lu, annuler un long défilement
+- [x] Ajout : tout marquer comme lu
 - [x] Ajout : encarts publicitaires retirés des articles
-- [x] Ajout : installateur Windows (construit, pas encore installé pour de vrai)
-- [ ] 6. GitHub Action et Releases : prêt pour Windows, reste à créer le dépôt et la clé ([marche à suivre](publication.md)). Linux plus tard
+- [x] Ajout : installateur Windows
+- [ ] 6. GitHub Action et Releases : dépôt en ligne, fabrication Windows réussie ; reste la clé de signature et la première version ([marche à suivre](publication.md)). Linux plus tard
 - [ ] 7. Mise à jour en un clic
 
 Related: [Cahier des charges](cahier-des-charges.md), [Décisions](decisions.md)
