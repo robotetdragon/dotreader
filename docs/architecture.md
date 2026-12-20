@@ -48,7 +48,7 @@ Un seul exécutable en Rust, avec egui/eframe 0.29 comme DotPlayer.
 
 ## Fichiers de données
 
-Dans `%APPDATA%\DotReader` sous Windows et `~/.local/share/DotReader` sous Linux :
+Dans `%APPDATA%\DotReader` sous Windows et `~/.local/share/DotReader` sous Linux. Ni l'installation, ni la mise à jour n'y touchent :
 
 | Fichier | Contenu |
 |---|---|
@@ -56,7 +56,7 @@ Dans `%APPDATA%\DotReader` sous Windows et `~/.local/share/DotReader` sous Linux
 | `synchro.json` | Dernier état commun avec les autres machines |
 | `google.json` | Clé Google, si elle a été choisie |
 | `articles.json` | Cache des articles : 200 par flux, plus ceux à lire plus tard |
-| `reglages.json` | Réglages propres à la machine |
+| `reglages.json` | Réglages propres à la machine, dont les mots masqués |
 | `suivi.json` | Dernière réussite et panne de chaque flux, propre à la machine |
 | `images/` | Cache des images, 200 Mo au plus |
 | `copies/` | Copies de sécurité |
@@ -67,5 +67,6 @@ Chaque fichier est écrit à côté puis renommé, pour qu'une coupure ne l'abî
 
 - Seuls les liens `http`, `https` et `mailto` sont ouverts.
 - Un flux, une page ou une image est limité à 15 Mo, et l'imbrication du HTML à 150 niveaux.
+- Une mise à jour n'est installée que si sa [signature](mise-a-jour.md) est la bonne.
 
 Related: [Compilation et essais](compilation.md), [Interface](interface.md), [Journal des problèmes](journal-des-problemes.md)

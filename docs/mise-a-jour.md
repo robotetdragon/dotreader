@@ -41,6 +41,6 @@ La 0.1.3 est la première à contenir la clé : elle s'installe à la main, les 
 
 Avec un faux serveur de versions et des clés jetables, signées par le même `minisign` que GitHub : remplacement complet par l'archive (Windows et Linux), mauvaise clé, ancien fichier, programme illisible.
 
-Pas encore essayé : le remplacement par l'installateur, qui demande l'autorisation administrateur.
+En vrai, le 20 décembre 2026 : de la 0.1.3 à la 0.1.4 par l'installateur Windows, depuis GitHub.
 
 Related: [Publication](publication.md), [Architecture](architecture.md), [Décisions](decisions.md)

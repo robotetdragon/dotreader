@@ -44,6 +44,8 @@ icon: LiScale
 | Linux | Une archive et un script d'installation dans le dossier personnel : la mise à jour en un clic y marche sans mot de passe, ce qu'un paquet RPM ne permettrait pas |
 | Mots masqués | Cherchés dans le titre seulement, en mots entiers, au pluriel près ; propres à chaque machine |
 | Installateur Windows | Un MSI (WiX 5, comme DotPlayer) dans Program Files ; les données restent dans `%APPDATA%\DotReader`, car une appli normale ne peut pas écrire dans Program Files |
+| Noms des fichiers publiés | `dotreader-…` plutôt que `lecteur-rss-…` du cahier des charges. Fixes désormais : les versions installées les cherchent sous ces noms |
+| Avertissement de Windows | Accepté : l'éviter demande un certificat de signature de code |
 | Signature | `minisign` : un petit fichier à côté de chaque fichier publié, qui contient aussi la version |
 | Méthode | Maquette validée avant d'écrire et de compiler le Rust |
 
@@ -51,7 +53,6 @@ Les trois flux ont répondu le 20 décembre 2026 : `https://next.ink/feed/` (RSS
 
 ## À trancher
 
-- **Noms des archives publiées.** Le cahier des charges dit `lecteur-rss-windows.zip` et `lecteur-rss-linux.tar.gz`. La fabrication utilise pour l'instant `dotreader-windows.zip`, et `dotreader-windows.msi` pour l'installateur.
 - **Clé Google des versions publiées.** Incluse pour tous, ou à créer par chacun. Voir [Clé Google Drive](google-drive.md).
 
 Related: [Cahier des charges](cahier-des-charges.md), [Interface](interface.md)

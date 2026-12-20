@@ -7,7 +7,7 @@ icon: LiBookOpen
 
 # Documentation DotReader
 
-DotReader est un lecteur RSS de bureau en Rust, synchronisé entre machines par un simple fichier sur Nextcloud, un serveur FTP ou Google Drive. Les étapes 1 à 5 sont faites : interface, lecture intégrée, OPML, export en Markdown, synchronisation.
+DotReader est un lecteur RSS de bureau en Rust, synchronisé entre machines par un simple fichier sur Nextcloud, un serveur FTP ou Google Drive. Il est publié pour Windows et Linux. Les sept étapes du cahier des charges sont faites ; l'[avancement](avancement.md) dit ce qu'il reste à vérifier en vrai.
 
 ## Comprendre
 
@@ -28,7 +28,7 @@ DotReader est un lecteur RSS de bureau en Rust, synchronisé entre machines par 
 ## Suivre
 
 - [Compilation et essais](compilation.md) : construire l'appli et la piloter pour la tester.
-- [Publication](publication.md) : préparer la signature une fois, puis sortir une version.
+- [Publication](publication.md) : la clé de signature, l'installateur, l'archive Linux, et comment sortir une version.
 - [Journal des problèmes](journal-des-problemes.md) : causes et corrections, à lire avant de simplifier.
 - [Avancement](avancement.md) : les étapes faites et à faire.
 - [Tableau de bord](tableau-de-bord.md) : vues Dataview, dans Obsidian seulement.

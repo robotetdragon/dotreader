@@ -8,7 +8,7 @@ sources: [.github/workflows/fabrique.yml, packaging/archive-linux.sh, packaging/
 
 # Publication
 
-GitHub fabrique DotReader pour Windows et Linux à chaque envoi sur `main`, et publie une version quand on envoie une étiquette comme `v0.1.1`.
+GitHub fabrique DotReader pour Windows et Linux à chaque envoi sur `main`, et publie une version quand on envoie une étiquette comme `v0.2.0`.
 
 | Fichier publié | Contenu |
 |---|---|
@@ -20,6 +20,8 @@ GitHub fabrique DotReader pour Windows et Linux à chaque envoi sur `main`, et p
 Rien n'est publié si un essai échoue, si l'étiquette et `Cargo.toml` ne donnent pas la même version, ou si la moitié de la clé de signature manque. Tant qu'aucune clé n'existe, la version est publiée sans signature, et sa page le dit.
 
 ## À faire une seule fois
+
+Fait le 20 décembre 2026 pour la clé de signature. À refaire seulement si la clé est perdue ; il faudrait alors réinstaller DotReader à la main sur chaque machine.
 
 ### 1. Créer la clé de signature
 
@@ -52,7 +54,7 @@ Pour que personne n'ait à créer la sienne, ajoute les secrets `DOTREADER_GOOGL
 
 1. Change `version` dans `Cargo.toml`, puis lance `cargo build` pour mettre `Cargo.lock` à jour.
 2. Enregistre et envoie sur `main`. Attends que la fabrication soit verte.
-3. Pose l'étiquette et envoie-la : `git tag v0.1.1`, puis `git push origin v0.1.1`.
+3. Pose l'étiquette et envoie-la : `git tag v0.2.0`, puis `git push origin v0.2.0`. La publication prend environ 20 minutes.
 
 Sans certificat payant, Windows SmartScreen peut avertir au premier lancement.
 
