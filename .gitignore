@@ -1,0 +1,18 @@
+# Obsidian : état propre à chaque machine
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache
+# Obsidian : extensions et thème installés localement (code tiers)
+.obsidian/plugins/
+.obsidian/themes/
+
+# Compilation et livrables
+/target/
+/dist/
+
+# Réglage propre à cette machine (dossier target hors de Nextcloud)
+.cargo/config.toml
+
+# Clés de signature : jamais dans le dépôt
+*.key
+*.pem

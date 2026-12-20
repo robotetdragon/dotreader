@@ -1,0 +1,35 @@
+---
+title: Documentation DotReader
+date: 2026-12-20
+tags: [dotreader, index]
+icon: LiBookOpen
+---
+
+# Documentation DotReader
+
+DotReader est un lecteur RSS de bureau en Rust, synchronisé entre machines par un simple fichier sur Nextcloud, un serveur FTP ou Google Drive. Les étapes 1 à 5 sont faites : interface, lecture intégrée, OPML, export en Markdown, synchronisation.
+
+## Comprendre
+
+- [Cahier des charges](cahier-des-charges.md) : à lire en premier. Les fonctions attendues et l'ordre de développement.
+- [Décisions](decisions.md) : ce qui a été tranché, et ce qui reste à trancher.
+- [Interface](interface.md) : disposition, couleurs, raccourcis. Pour toucher à l'apparence.
+- [Architecture](architecture.md) : les modules, le trajet d'un article, les fichiers de données.
+- [Lecture intégrée](lecture-integree.md) : texte complet et images.
+- [Gestion des flux](gestion-des-flux.md) : organiser ses flux et repérer les morts.
+- [Export en Markdown](export-markdown.md) : ce que contient une note exportée et où elle va.
+- [Synchronisation](synchronisation.md) : relier ses machines, et comment leurs listes sont réunies.
+- [Clé Google Drive](google-drive.md) : à suivre une fois, avant de relier Google Drive.
+- [Copies de sécurité](copies-de-securite.md) : ce qui est copié, quand, et comment restaurer.
+- [Maquette interactive](maquette.html) : l'interface cliquable, dans un navigateur ou dans Obsidian avec HTML Reader.
+- [Trois pistes d'icône](icones.html) : celles proposées, la troisième a été retenue.
+
+## Suivre
+
+- [Compilation et essais](compilation.md) : construire l'appli et la piloter pour la tester.
+- [Publication](publication.md) : préparer la signature une fois, puis sortir une version.
+- [Journal des problèmes](journal-des-problemes.md) : causes et corrections, à lire avant de simplifier.
+- [Avancement](avancement.md) : les étapes faites et à faire.
+- [Tableau de bord](tableau-de-bord.md) : vues Dataview, dans Obsidian seulement.
+
+Up: [README du projet](../README.md)

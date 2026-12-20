@@ -1,0 +1,2634 @@
+//! La fenêtre : barre de titre, flux, liste, lecture, et toute la logique de l'appli.
+
+mod liaison;
+mod trouves;
+
+use crate::complet;
+use crate::copies::{self, Info};
+use crate::dessin::{self, Signe, Ton};
+use crate::images::{self, Etat, Images};
+use crate::modele::{self, Abonnements, Article, Coffre, Densite, Flux, Police, Reglages, Theme};
+use crate::recherche;
+use crate::reseau::{self, Lu};
+use crate::note;
+use crate::opml;
+use crate::suivi::{self, Sante, Suivis};
+use crate::texte::{self, Bloc};
+use crate::synchro::Service;
+use crate::theme::{self, Pal};
+use crate::{lecture, systeme};
+use chrono::{DateTime, Datelike, Local, Timelike};
+use egui::{pos2, vec2, Align2, Color32, Context, CursorIcon, Id, Key, Pos2, Rect, ResizeDirection, ScrollArea, Sense, Stroke, Ui, UiBuilder, ViewportCommand};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Hauteur de la zone qui fait apparaître les touches.
+const ZONE_TOUCHES: f32 = 64.0;
+const DELAI_TOUCHES: f64 = 0.35;
+const HAUT_TOUCHES: f32 = 48.0;
+
+enum Msg {
+    Flux(String, Result<Lu, String>),
+    /// Les flux trouvés à une adresse.
+    Ajout(u64, Result<Vec<(String, Lu)>, String>),
+    /// Texte complet d'un article, ou rien de mieux que le flux.
+    Complet(String, Result<Option<String>, String>),
+    /// Flux lus dans un fichier OPML. `None` : fenêtre fermée sans choisir.
+    Import(Option<Result<Vec<opml::Entree>, String>>),
+    /// Liste des flux écrite dans un fichier.
+    Export(Option<Result<(), String>>),
+    /// Dossier choisi pour les copies de sécurité.
+    Dossier(Option<PathBuf>),
+    /// Dossier choisi pour les notes, et l'article à y exporter ensuite.
+    Notes(Option<PathBuf>, Option<String>),
+    Synchro(liaison::Retour),
+    Connexion(Arc<AtomicBool>, Result<(crate::synchro::Compte, String), String>),
+    /// Contenu du fichier choisi comme clé Google.
+    CleGoogle(Option<Vec<u8>>),
+}
+
+/// Où en est le texte complet d'un article, pour cette session.
+enum Complet {
+    EnCours,
+    Rien,
+    Echec(String),
+}
+
+/// Ce que demande le bouton sous l'article.
+enum Pied {
+    Charge,
+    Complet,
+    DuFlux,
+}
+
+/// Ce qu'affiche le panneau de droite.
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Lecture,
+    Reglages,
+    Flux,
+}
+
+/// Ce que demandent les boutons des réglages.
+enum Geste {
+    Copier,
+    Choisir,
+    ParDefaut,
+    Notes,
+    Demander(PathBuf),
+    Restaurer(PathBuf),
+    Relier(Service),
+    Delier,
+    Synchroniser,
+}
+
+#[derive(Clone, PartialEq)]
+enum Choix {
+    Tous,
+    Sauvegardes,
+    Flux(String),
+    Dossier(String),
+}
+
+#[derive(Default)]
+struct Ajout {
+    saisie: String,
+    erreur: Option<String>,
+    cherche: bool,
+    numero: u64,
+    debut: bool,
+    /// Plusieurs flux sur ce site : à choisir.
+    trouves: Option<Vec<trouves::Trouve>>,
+}
+
+/// Fenêtre « Ranger » : le flux, et le nom du dossier à créer.
+struct Rangement {
+    url: String,
+    saisie: String,
+    debut: bool,
+}
+
+/// Ce que le bouton « Annuler » d'un message peut défaire.
+enum Annulation {
+    Flux(Retire),
+    /// Article retiré de « À lire plus tard ».
+    PlusTard(String),
+    /// Articles passés en lu par un long défilement.
+    Lus(Vec<String>),
+    /// Adresses ajoutées par un import.
+    Import(Vec<String>),
+    /// Rangement d'avant la suppression d'un dossier : adresse et dossier de chaque flux.
+    Dossier(Vec<(String, Option<String>)>),
+}
+
+/// De quoi annuler la suppression d'un flux.
+struct Retire {
+    place: usize,
+    flux: Flux,
+    articles: Vec<Article>,
+}
+
+struct Message {
+    texte: String,
+    fin: f64,
+    annule: Option<Annulation>,
+}
+
+pub struct App {
+    coffre: Coffre,
+    abos: Abonnements,
+    articles: Vec<Article>,
+    reg: Reglages,
+    client: Result<reqwest::blocking::Client, String>,
+    tx: Sender<Msg>,
+    rx: Receiver<Msg>,
+    en_cours: HashSet<String>,
+    erreurs: HashMap<String, String>,
+    derniere: Option<DateTime<Local>>,
+    prochaine: Instant,
+
+    choix: Choix,
+    sel: Option<String>,
+    blocs: Vec<Bloc>,
+    /// Le flux ne donne qu'un extrait de l'article ouvert.
+    extrait: bool,
+    complets: HashMap<String, Complet>,
+    /// L'utilisateur préfère le texte du flux pour l'article ouvert.
+    du_flux: bool,
+    ouvert: Instant,
+    images: Images,
+    vignettes: Images,
+    suivis: Suivis,
+    montre_sel: bool,
+    /// Articles déjà lus quand la liste a été ouverte. Ceux lus depuis restent en place, grisés :
+    /// la liste ne bouge pas sous la souris.
+    caches: HashSet<String>,
+    /// Articles remis en non lu pendant cette séance : le défilement ne les reprend pas.
+    tenus: HashSet<String>,
+    /// Articles marqués par le défilement en cours, et l'heure du dernier.
+    defiles: (Vec<String>, f64),
+    liste_en_haut: bool,
+
+    page: Page,
+    que_morts: bool,
+    /// Flux ou dossier en cours de renommage : adresse ou `cle_dossier`, nom saisi, focus à donner.
+    renomme: Option<(String, String, bool)>,
+    tiroir: bool,
+    seul: bool,
+    touches_vues: f64,
+    touches: bool,
+    offset: f32,
+    course: f32,
+    hauteur: f32,
+    pousse: Pousse,
+    cible: Option<f32>,
+    /// Correction du défilement quand une image arrive au-dessus du texte lu.
+    saut: Option<f32>,
+
+    /// Copies affichées dans les réglages, relues à l'ouverture de la page.
+    copies: Option<Vec<Info>>,
+    /// Copie dont la restauration attend une confirmation.
+    a_confirmer: Option<PathBuf>,
+    /// Une fenêtre de fichiers du système est ouverte.
+    dialogue: bool,
+
+    ajout: Option<Ajout>,
+    rangement: Option<Rangement>,
+    /// Article à exporter dès que son texte complet est là.
+    a_exporter: Option<String>,
+    numero_ajout: u64,
+    message: Option<Message>,
+    lien: liaison::Lien,
+
+    sale_abos: bool,
+    sale_articles: bool,
+    sale_reg: bool,
+    sale_suivis: bool,
+    ecriture: Option<Instant>,
+    #[cfg(debug_assertions)]
+    essai: Option<crate::essai::Essai>,
+}
+
+fn heure(d: DateTime<Local>) -> String {
+    format!("{:02}:{:02}", d.hour(), d.minute())
+}
+
+fn date_longue(t: i64) -> String {
+    const MOIS: [&str; 12] =
+        ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+    let Some(d) = DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&Local)) else { return String::new() };
+    let jour = if d.day() == 1 { "1er".into() } else { d.day().to_string() };
+    let an = if d.year() == Local::now().year() { String::new() } else { format!(" {}", d.year()) };
+    format!("{jour} {}{an} à {}", MOIS[d.month0() as usize], heure(d))
+}
+
+fn age(t: i64, maintenant: i64) -> String {
+    let s = (maintenant - t).max(0);
+    match s {
+        0..=59 => "1 min".into(),
+        60..=3599 => format!("{} min", s / 60),
+        3600..=86_399 => format!("{} h", s / 3600),
+        _ => format!("{} j", s / 86_400),
+    }
+}
+
+/// Pause qui sépare deux gestes de molette, en secondes.
+const PAUSE_MOLETTE: f32 = 0.2;
+
+/// Continuer de défiler au bout d'un article mène au suivant. Le geste doit commencer au bout :
+/// l'élan qui y arrive s'y arrête, pour ne pas sauter la fin du texte.
+struct Pousse {
+    /// Temps sans molette.
+    calme: f32,
+    au_bout: bool,
+    total: f32,
+    /// Temps pendant lequel l'élan du geste est encore ignoré dans l'article qu'il a ouvert.
+    gel: f32,
+}
+
+impl Default for Pousse {
+    fn default() -> Self {
+        Self { calme: PAUSE_MOLETTE, au_bout: false, total: 0.0, gel: 0.0 }
+    }
+}
+
+impl Pousse {
+    /// `dt` : durée de l'image. Une image lente ne doit pas passer pour une pause.
+    fn avance(&mut self, dt: f32) {
+        let dt = dt.min(0.04);
+        self.calme = (self.calme + dt).min(PAUSE_MOLETTE);
+        self.gel = if self.en_pause() { 0.0 } else { (self.gel - dt).max(0.0) };
+    }
+
+    fn en_pause(&self) -> bool {
+        self.calme >= PAUSE_MOLETTE
+    }
+
+    /// `bas` : défilement vers le bas pendant cette image. Vrai quand il faut passer au suivant.
+    fn suit(&mut self, bas: f32, au_bout: bool) -> bool {
+        if bas == 0.0 {
+            return false;
+        }
+        if self.en_pause() {
+            (self.au_bout, self.total) = (au_bout, 0.0);
+        }
+        self.calme = 0.0;
+        self.total = (self.total + bas).max(0.0);
+        let passe = self.au_bout && self.total > 30.0;
+        if passe {
+            (self.au_bout, self.gel) = (false, 0.6);
+        }
+        passe
+    }
+}
+
+/// Les articles qu'un défilement vient de faire sortir par le haut de la liste, d'après leur bord bas.
+/// Arrivé au bout, les derniers comptent aussi.
+fn depasses(bas: &[(usize, f32)], avant: f32, apres: f32, fin: f32) -> Vec<usize> {
+    if apres <= avant {
+        return vec![];
+    }
+    let limite = if apres >= fin - 1.0 { f32::INFINITY } else { apres };
+    bas.iter().filter(|(_, b)| *b > avant && *b <= limite).map(|(i, _)| *i).collect()
+}
+
+/// Distingue un dossier d'une adresse de flux.
+fn cle_dossier(nom: &str) -> String {
+    format!("dossier:{nom}")
+}
+
+/// Champ de renommage d'une ligne. `Some(true)` : enregistrer, `Some(false)` : abandonner.
+fn champ_nom(ui: &mut Ui, p: &Pal, z: Rect, id: Id, nom: &mut String, debut: &mut bool) -> Option<bool> {
+    let (mut d, y, mut r) = (z.right(), z.center().y, None);
+    for (t, oui) in [("Enregistrer", true), ("Annuler", false)] {
+        let l = dessin::largeur(ui, t, theme::sans(14.0)) + 26.0;
+        let b = Rect::from_min_size(pos2(d - l, y - 15.0), vec2(l, 30.0));
+        d -= l + 6.0;
+        if dessin::pilule_dans(ui, p, b, id.with(t), t, theme::sans(14.0), oui, true).clicked() {
+            r = Some(oui);
+        }
+    }
+    let c = Rect::from_min_max(pos2(z.left(), y - 18.0), pos2(d - 8.0, y + 18.0));
+    ui.painter().rect(c, 8.0, p.key, Stroke::new(1.0_f32, p.accent));
+    let champ = egui::TextEdit::singleline(nom).id(id.with("nom")).font(theme::sans(16.0)).text_color(p.ink).frame(false).char_limit(80);
+    // un `ui` à part : `put` avancerait la liste
+    let z = c.shrink2(vec2(12.0, 7.0));
+    let rep = ui.new_child(UiBuilder::new().max_rect(z)).put(z, champ);
+    if std::mem::take(debut) {
+        rep.request_focus();
+    }
+    if rep.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+        r = Some(true);
+    } else if ui.input(|i| i.key_pressed(Key::Escape)) {
+        r = Some(false);
+    }
+    r
+}
+
+fn enfant(ui: &mut Ui, r: Rect, sel: &str) -> Ui {
+    let mut u = ui.new_child(UiBuilder::new().id_salt(sel).max_rect(r));
+    u.set_clip_rect(r.intersect(ui.clip_rect()));
+    u
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>, coffre: Coffre, reg: Reglages) -> Self {
+        theme::installe_polices(&cc.egui_ctx);
+        theme::applique(&cc.egui_ctx, &theme::palette(reg.theme));
+        systeme::arrondit(cc);
+        let (tx, rx) = channel();
+        let (abos, illisible) = coffre.abonnements();
+        let client = reseau::client();
+        let articles = coffre.articles();
+        let mut a = Self {
+            abos,
+            articles,
+            images: Images::new(client.clone().ok(), coffre.images(), &cc.egui_ctx, false),
+            vignettes: Images::new(client.clone().ok(), coffre.images(), &cc.egui_ctx, true),
+            suivis: coffre.suivis(),
+            coffre,
+            reg,
+            client,
+            tx,
+            rx,
+            en_cours: HashSet::new(),
+            erreurs: HashMap::new(),
+            derniere: None,
+            prochaine: Instant::now(),
+            choix: Choix::Tous,
+            sel: None,
+            blocs: vec![],
+            extrait: false,
+            complets: HashMap::new(),
+            du_flux: false,
+            ouvert: Instant::now(),
+            montre_sel: false,
+            caches: HashSet::new(),
+            tenus: HashSet::new(),
+            defiles: (vec![], 0.0),
+            liste_en_haut: false,
+            page: Page::Lecture,
+            que_morts: false,
+            renomme: None,
+            tiroir: false,
+            seul: false,
+            touches_vues: -10.0,
+            touches: false,
+            offset: 0.0,
+            course: 0.0,
+            pousse: Pousse::default(),
+            hauteur: 0.0,
+            cible: None,
+            saut: None,
+            copies: None,
+            a_confirmer: None,
+            dialogue: false,
+            ajout: None,
+            rangement: None,
+            a_exporter: None,
+            numero_ajout: 0,
+            message: None,
+            lien: Default::default(),
+            sale_abos: false,
+            sale_articles: false,
+            sale_reg: false,
+            sale_suivis: false,
+            ecriture: None,
+            #[cfg(debug_assertions)]
+            essai: crate::essai::Essai::depuis_env(),
+        };
+        if illisible {
+            a.repare(&cc.egui_ctx);
+        } else if a.coffre.existe() {
+            // sans nos abonnements, l'état commun ferait croire que tout a été retiré ici
+            a.lien.commun = a.coffre.commun();
+        }
+        a.range_lus();
+        a.actualise(&cc.egui_ctx);
+        a
+    }
+
+    // ---- logique ----
+
+    /// Retire de la liste les articles lus, sauf celui qui est ouvert, et revient en haut.
+    fn range_lus(&mut self) {
+        if !self.reg.montre_lus {
+            self.caches = self.abos.lus.keys().filter(|id| self.sel.as_ref() != Some(*id)).cloned().collect();
+            self.liste_en_haut = true;
+        }
+    }
+
+    fn actualise(&mut self, ctx: &Context) {
+        self.copie_du_jour(ctx);
+        self.menage();
+        self.prochaine = Instant::now() + Duration::from_secs(self.reg.minutes as u64 * 60);
+        let urls: VecDeque<String> = self.abos.flux.iter().map(|f| f.url.clone()).filter(|u| !self.en_cours.contains(u)).collect();
+        self.telecharge(ctx, urls);
+        let presents = self.articles.iter().map(|a| a.id.clone()).collect();
+        self.sale_abos |= liaison::oublie(&mut self.abos, &presents);
+        self.synchronise(ctx);
+    }
+
+    /// Garde le cache d'images à une taille raisonnable, sans toucher aux articles à lire plus tard.
+    fn menage(&self) {
+        let gardes: Vec<Article> = self.articles.iter().filter(|a| self.abos.sauvegardes.contains(&a.id)).cloned().collect();
+        let dossier = self.coffre.images();
+        std::thread::spawn(move || {
+            let images = gardes.iter().flat_map(|a| texte::images(&Self::blocs_de(a, false)));
+            let urls: Vec<String> = images.chain(gardes.iter().filter_map(|a| a.image.clone())).collect();
+            images::menage(&dossier, &urls);
+        });
+    }
+
+    fn dossier_copies(&self) -> PathBuf {
+        self.reg.copies.clone().unwrap_or_else(|| self.coffre.copies())
+    }
+
+    /// Une copie par jour, dès qu'il y a quelque chose à protéger.
+    fn copie_du_jour(&mut self, ctx: &Context) {
+        if self.coffre.existe() && copies::a_faire(&self.dossier_copies(), &copies::machine()) {
+            if let Err(e) = self.copie() {
+                self.dit_longtemps(ctx, e);
+            }
+        }
+    }
+
+    fn copie(&mut self) -> Result<(), String> {
+        let d = self.dossier_copies();
+        // un dossier choisi qui a disparu (clé USB, partage) ne doit pas être recréé ailleurs
+        if self.reg.copies.is_some() && !d.is_dir() {
+            return Err("Copie impossible : le dossier choisi est introuvable".into());
+        }
+        self.copies = None;
+        copies::cree(&d, &copies::machine(), &self.abos, &self.articles, &self.reg).map_err(|_| "Copie de sécurité impossible".into())
+    }
+
+    /// Le fichier des abonnements était abîmé : on reprend la dernière copie lisible.
+    fn repare(&mut self, ctx: &Context) {
+        let copie = copies::liste(&self.dossier_copies()).into_iter().find_map(|i| copies::lit(&i.chemin));
+        let t = match copie {
+            Some(c) => {
+                let t = format!("Données reprises du {}", date_longue(c.date));
+                copies::restaure(&mut self.abos, &mut self.articles, c);
+                self.sale_abos = true;
+                self.sale_articles = true;
+                t
+            }
+            None => "Fichier abîmé, retour aux flux de départ".into(),
+        };
+        self.dit_longtemps(ctx, t);
+    }
+
+    fn geste(&mut self, ctx: &Context, g: Geste) {
+        if !matches!(g, Geste::Demander(_)) {
+            self.a_confirmer = None;
+        }
+        match g {
+            Geste::Copier => match self.copie() {
+                Ok(()) => self.dit(ctx, "Copie de sécurité créée"),
+                Err(e) => self.dit_longtemps(ctx, e),
+            },
+            Geste::Choisir => {
+                if std::mem::replace(&mut self.dialogue, true) {
+                    return;
+                }
+                let (tx, ctx) = (self.tx.clone(), ctx.clone());
+                std::thread::spawn(move || {
+                    let d = rfd::FileDialog::new().set_title("Dossier des copies de sécurité").pick_folder();
+                    let _ = tx.send(Msg::Dossier(d));
+                    ctx.request_repaint();
+                });
+            }
+            Geste::Notes => self.choisit_notes(ctx, None),
+            Geste::ParDefaut => self.change_dossier(ctx, None),
+            Geste::Demander(c) => self.a_confirmer = Some(c),
+            Geste::Restaurer(c) => self.restaure(ctx, c),
+            Geste::Relier(s) => self.relie(s),
+            Geste::Delier => self.delie(ctx),
+            Geste::Synchroniser => self.synchronise(ctx),
+        }
+    }
+
+    fn change_dossier(&mut self, ctx: &Context, d: Option<PathBuf>) {
+        self.reg.copies = d;
+        self.sale_reg = true;
+        self.copies = None;
+        self.copie_du_jour(ctx);
+    }
+
+    fn restaure(&mut self, ctx: &Context, chemin: PathBuf) {
+        let Some(c) = copies::lit(&chemin) else {
+            self.dit_longtemps(ctx, "Cette copie est illisible".into());
+            return;
+        };
+        // l'état actuel est copié d'abord : une restauration se défait
+        if let Err(e) = self.copie() {
+            self.dit_longtemps(ctx, e);
+            return;
+        }
+        let t = format!("Copie du {} restaurée", date_longue(c.date));
+        self.reg = Reglages { fenetre: self.reg.fenetre, copies: self.reg.copies.clone(), notes: self.reg.notes.clone(), synchro: self.reg.synchro.clone(), ..c.reglages.clone().borne() };
+        copies::restaure(&mut self.abos, &mut self.articles, c);
+        theme::applique(ctx, &theme::palette(self.reg.theme));
+        self.erreurs.clear();
+        self.choix = Choix::Tous;
+        self.sel = None;
+        self.range_lus();
+        self.sale_abos = true;
+        self.sale_articles = true;
+        self.sale_reg = true;
+        self.dit_longtemps(ctx, t);
+        self.actualise(ctx);
+    }
+
+    fn telecharge(&mut self, ctx: &Context, urls: VecDeque<String>) {
+        let client = match &self.client {
+            Ok(c) => c.clone(),
+            Err(e) => {
+                for u in urls {
+                    self.erreurs.insert(u, e.clone());
+                }
+                return;
+            }
+        };
+        self.en_cours.extend(urls.iter().cloned());
+        let n = urls.len().min(6);
+        let file = Arc::new(Mutex::new(urls));
+        for _ in 0..n {
+            let (file, client, tx, ctx) = (file.clone(), client.clone(), self.tx.clone(), ctx.clone());
+            std::thread::spawn(move || loop {
+                let Some(u) = file.lock().ok().and_then(|mut f| f.pop_front()) else { break };
+                // un flux qui ferait paniquer l'analyse ne doit pas bloquer les autres
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reseau::lit_flux(&client, &u)))
+                    .unwrap_or_else(|_| Err("Ce flux n’a pas pu être lu.".into()));
+                if tx.send(Msg::Flux(u, r)).is_err() {
+                    break;
+                }
+                ctx.request_repaint();
+            });
+        }
+    }
+
+    fn recoit(&mut self, ctx: &Context) {
+        while let Ok(m) = self.rx.try_recv() {
+            match m {
+                Msg::Flux(u, r) => {
+                    self.en_cours.remove(&u);
+                    let Some(f) = self.abos.flux.iter().find(|f| f.url == u).cloned() else { continue };
+                    match r {
+                        Ok(l) => {
+                            self.erreurs.remove(&u);
+                            suivi::reussite(&mut self.suivis, &u, modele::maintenant());
+                            self.integre(&f, l);
+                        }
+                        Err(e) => {
+                            self.erreurs.insert(u, e);
+                        }
+                    }
+                    if self.en_cours.is_empty() {
+                        let tout = self.erreurs.len() >= self.abos.flux.len();
+                        if !tout {
+                            self.derniere = Some(Local::now());
+                        }
+                        suivi::echecs(&mut self.suivis, self.erreurs.iter(), tout, modele::maintenant());
+                        self.suivis.retain(|u, _| self.abos.contient(u));
+                        self.sale_suivis = true;
+                    }
+                }
+                Msg::Complet(id, r) => {
+                    match r {
+                        Ok(Some(h)) => {
+                            self.complets.remove(&id);
+                            if let Some(a) = self.articles.iter_mut().find(|a| a.id == id) {
+                                if a.image.is_none() {
+                                    a.image = texte::premiere_image(&h, a.lien.as_deref());
+                                }
+                                a.complet = Some(h);
+                                self.sale_articles = true;
+                            }
+                            // le début est le même que celui du flux : on garde la position de lecture
+                            if self.sel.as_ref() == Some(&id) {
+                                self.du_flux = false;
+                                self.blocs = self.courant().map(|a| Self::blocs_de(a, false)).unwrap_or_default();
+                            }
+                        }
+                        Ok(None) => {
+                            self.complets.insert(id.clone(), Complet::Rien);
+                        }
+                        Err(e) => {
+                            self.complets.insert(id.clone(), Complet::Echec(e));
+                        }
+                    }
+                    if self.abos.sauvegardes.contains(&id) {
+                        self.met_de_cote(ctx, &id);
+                    }
+                }
+                Msg::Import(r) => {
+                    self.dialogue = false;
+                    match r {
+                        Some(Ok(v)) => self.importe(ctx, v),
+                        Some(Err(e)) => self.dit_longtemps(ctx, e),
+                        None => {}
+                    }
+                }
+                Msg::Export(r) => {
+                    self.dialogue = false;
+                    match r {
+                        Some(Ok(())) => self.dit(ctx, "Liste des flux exportée"),
+                        Some(Err(e)) => self.dit_longtemps(ctx, e),
+                        None => {}
+                    }
+                }
+                Msg::Notes(d, id) => {
+                    self.dialogue = false;
+                    if d.is_some() {
+                        self.reg.notes = d;
+                        self.sale_reg = true;
+                        self.a_exporter = id;
+                    }
+                }
+                Msg::Synchro(r) => self.recoit_synchro(ctx, r),
+                Msg::Connexion(a, r) => self.recoit_connexion(ctx, a, r),
+                Msg::CleGoogle(c) => self.recoit_cle(ctx, c),
+                Msg::Dossier(d) => {
+                    self.dialogue = false;
+                    if d.is_some() {
+                        self.change_dossier(ctx, d);
+                    }
+                }
+                Msg::Ajout(n, r) => self.recoit_ajout(ctx, n, r),
+            }
+        }
+    }
+
+    fn integre(&mut self, f: &Flux, l: Lu) {
+        modele::fusionne(&mut self.articles, f, l.articles, &self.abos.sauvegardes);
+        self.sale_articles = true;
+    }
+
+    fn visibles(&self) -> Vec<usize> {
+        let dossier: HashSet<&str> = match &self.choix {
+            Choix::Dossier(d) => self.abos.flux.iter().filter(|f| f.dossier.as_ref() == Some(d)).map(|f| f.url.as_str()).collect(),
+            _ => HashSet::new(),
+        };
+        (0..self.articles.len())
+            .filter(|&i| {
+                let a = &self.articles[i];
+                if !self.reg.montre_lus && self.choix != Choix::Sauvegardes && self.caches.contains(&a.id) {
+                    return false;
+                }
+                match &self.choix {
+                    Choix::Tous => self.abos.contient(&a.flux),
+                    Choix::Sauvegardes => self.abos.sauvegardes.contains(&a.id),
+                    Choix::Flux(u) => a.flux == *u,
+                    Choix::Dossier(_) => dossier.contains(a.flux.as_str()),
+                }
+            })
+            .collect()
+    }
+
+    fn ouvre(&mut self, i: usize) {
+        let a = &self.articles[i];
+        self.sale_abos |= self.abos.marque_lu(&a.id);
+        self.tenus.remove(&a.id);
+        self.blocs = Self::blocs_de(a, false);
+        self.extrait = a.complet.is_none() && complet::est_extrait(&self.blocs);
+        self.sel = Some(a.id.clone());
+        self.du_flux = false;
+        self.ouvert = Instant::now();
+        self.images.vide();
+        self.saut = None;
+        self.page = Page::Lecture;
+        self.montre_sel = true;
+        self.offset = 0.0;
+        self.cible = Some(0.0);
+    }
+
+    // ---- texte complet ----
+
+    /// Les blocs à lire : le texte complet s'il est là, sinon celui du flux.
+    fn blocs_de(a: &Article, du_flux: bool) -> Vec<Bloc> {
+        let html = a.complet.as_ref().filter(|_| !du_flux).unwrap_or(&a.html);
+        let mut b = texte::blocs(html, a.lien.as_deref());
+        // beaucoup de pages répètent le titre en tête de l'article
+        let premier = b.iter().position(|b| b.image.is_none());
+        if let Some(i) = premier.filter(|&i| b[i].genre == texte::Genre::Titre && texte::brut(&b[i..=i]).trim() == a.titre) {
+            b.remove(i);
+        }
+        if a.complet.is_some() && !du_flux {
+            texte::coupe_la_queue(&mut b);
+        }
+        b
+    }
+
+    /// Va chercher le texte complet d'un extrait, après un court délai pour ne rien
+    /// demander quand on ne fait que passer d'un article à l'autre.
+    fn complete_si_besoin(&mut self, ctx: &Context) {
+        if !self.extrait || self.page != Page::Lecture {
+            return;
+        }
+        let Some(a) = self.courant().filter(|a| a.complet.is_none() && a.lien.is_some() && !self.complets.contains_key(&a.id)) else { return };
+        let id = a.id.clone();
+        let reste = Duration::from_millis(400).saturating_sub(self.ouvert.elapsed());
+        if reste.is_zero() {
+            self.charge_complet(ctx, &id);
+        } else {
+            ctx.request_repaint_after(reste);
+        }
+    }
+
+    fn charge_complet(&mut self, ctx: &Context, id: &str) {
+        let Some(a) = self.articles.iter().find(|a| a.id == id) else { return };
+        let (Some(lien), html) = (a.lien.clone(), a.html.clone()) else { return };
+        let client = match &self.client {
+            Ok(c) => c.clone(),
+            Err(e) => {
+                self.complets.insert(id.into(), Complet::Echec(e.clone()));
+                return;
+            }
+        };
+        self.complets.insert(id.into(), Complet::EnCours);
+        let (tx, ctx, cle) = (self.tx.clone(), ctx.clone(), id.to_string());
+        let t = std::thread::Builder::new().stack_size(complet::PILE).spawn(move || {
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| complet::charge(&client, &lien, &html)))
+                .unwrap_or_else(|_| Err("Cette page n’a pas pu être lue.".into()));
+            let _ = tx.send(Msg::Complet(cle, r));
+            ctx.request_repaint();
+        });
+        if t.is_err() {
+            self.complets.insert(id.into(), Complet::Echec("Mémoire insuffisante.".into()));
+        }
+    }
+
+    /// Rend un article à lire plus tard disponible hors ligne : texte complet, puis images.
+    fn met_de_cote(&mut self, ctx: &Context, id: &str) {
+        let Some(a) = self.articles.iter().find(|a| a.id == id) else { return };
+        let b = Self::blocs_de(a, false);
+        if a.complet.is_none() && a.lien.is_some() && !self.complets.contains_key(id) && complet::est_extrait(&b) {
+            self.charge_complet(ctx, id);
+        } else if self.reg.images {
+            self.images.met_de_cote(texte::images(&b));
+        }
+    }
+
+    /// Sous l'article : où en est le texte complet, et de quoi en changer.
+    fn pied(&self, ui: &mut Ui, p: &Pal, a: &Article, x: f32, l: f32) -> Option<Pied> {
+        if a.lien.is_none() {
+            return None;
+        }
+        let (note, bouton) = match self.complets.get(&a.id) {
+            _ if a.complet.is_some() && self.du_flux => (None, Some(("Afficher le texte complet", Pied::Complet))),
+            _ if a.complet.is_some() => (None, Some(("Revenir au texte du flux", Pied::DuFlux))),
+            Some(Complet::EnCours) => (Some("Chargement du texte complet…".to_string()), None),
+            Some(Complet::Rien) if self.extrait => return None,
+            Some(Complet::Rien) => (Some("Le site ne donne pas plus de texte.".to_string()), None),
+            Some(Complet::Echec(e)) => (Some(format!("Texte complet indisponible. {e}")), Some(("Réessayer", Pied::Charge))),
+            None if self.extrait => return None,
+            None => (None, Some(("Charger le texte complet", Pied::Charge))),
+        };
+        ui.add_space(36.0);
+        if let Some(n) = note {
+            let g = dessin::texte(ui, &n, theme::sans(15.0), p.dim, l, 3);
+            let (z, _) = ui.allocate_exact_size(vec2(ui.available_width(), g.size().y + 12.0), Sense::hover());
+            ui.painter().galley(z.min + vec2(x, 0.0), g, p.dim);
+        }
+        let (nom, geste) = bouton?;
+        let (z, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+        let lb = dessin::largeur(ui, nom, theme::sans(15.0)) + 28.0;
+        let z = Rect::from_min_size(z.min + vec2(x, 0.0), vec2(lb, 34.0));
+        dessin::pilule_dans(ui, p, z, Id::new("pied"), nom, theme::sans(15.0), false, true).clicked().then_some(geste)
+    }
+
+    fn courant(&self) -> Option<&Article> {
+        let s = self.sel.as_ref()?;
+        self.articles.iter().find(|a| a.id == *s)
+    }
+
+    fn avance(&mut self, pas: isize) {
+        let v = self.visibles();
+        let ici = self.sel.as_ref().and_then(|s| v.iter().position(|&i| self.articles[i].id == *s));
+        let n = match ici {
+            Some(p) => p.checked_add_signed(pas),
+            None => Some(0),
+        };
+        if let Some(&i) = n.and_then(|n| v.get(n)) {
+            self.ouvre(i);
+        }
+    }
+
+    /// Remet l'article ouvert en non lu, ou de nouveau en lu.
+    fn bascule_lu(&mut self, ctx: &Context) {
+        let Some(id) = self.courant().map(|a| a.id.clone()) else { return };
+        if self.abos.marque_non_lu(&id) {
+            self.caches.remove(&id);
+            self.tenus.insert(id);
+            self.dit(ctx, "Remis en non lu");
+        } else {
+            self.abos.marque_lu(&id);
+            self.tenus.remove(&id);
+            self.dit(ctx, "Marqué comme lu");
+        }
+        self.sale_abos = true;
+    }
+
+    /// Le défilement a dépassé ces articles. S'il en emporte beaucoup, on propose de revenir en arrière.
+    fn depasse(&mut self, ctx: &Context, ids: Vec<String>) {
+        const BEAUCOUP: usize = 10;
+        let t = ctx.input(|i| i.time);
+        if t - self.defiles.1 > 2.0 {
+            self.defiles.0.clear();
+        }
+        for id in ids {
+            if !self.tenus.contains(&id) && self.abos.marque_lu(&id) {
+                self.defiles.0.push(id);
+                self.defiles.1 = t;
+                self.sale_abos = true;
+            }
+        }
+        // ne pas effacer un « Annuler » plus important, comme celui d'un flux supprimé
+        let libre = self.message.as_ref().map_or(true, |m| matches!(m.annule, None | Some(Annulation::Lus(_))));
+        if self.defiles.1 == t && self.defiles.0.len() >= BEAUCOUP && libre {
+            let ids = self.defiles.0.clone();
+            self.message = Some(Message { texte: format!("{} articles marqués lus", ids.len()), fin: t + 7.0, annule: Some(Annulation::Lus(ids)) });
+        }
+    }
+
+    fn sauvegarde(&mut self, ctx: &Context) {
+        if let Some(id) = self.courant().map(|a| a.id.clone()) {
+            self.bascule(ctx, id);
+        }
+    }
+
+    /// Garde un article pour plus tard, ou le retire.
+    fn bascule(&mut self, ctx: &Context, id: String) {
+        if self.abos.retire(&id) {
+            let fin = ctx.input(|i| i.time) + 5.0;
+            self.message = Some(Message { texte: "Retiré de « À lire plus tard »".into(), fin, annule: Some(Annulation::PlusTard(id)) });
+        } else {
+            self.abos.garde(id.clone());
+            self.met_de_cote(ctx, &id);
+            self.dit(ctx, "Gardé pour plus tard");
+        }
+        self.sale_abos = true;
+    }
+
+    fn navigateur(&mut self, ctx: &Context, url: Option<String>) {
+        let Some(u) = url.or_else(|| self.courant().and_then(|a| a.lien.clone())) else {
+            self.dit(ctx, "Cet article n’a pas de lien");
+            return;
+        };
+        if open::that_detached(u).is_err() {
+            self.dit(ctx, "Impossible d’ouvrir le navigateur");
+        }
+    }
+
+    fn supprime(&mut self, ctx: &Context, url: &str) {
+        let Some(place) = self.abos.flux.iter().position(|f| f.url == url) else { return };
+        let flux = self.abos.flux.remove(place);
+        self.abos.note_suppression(url, flux.ajoute);
+        self.erreurs.remove(url);
+        let garde = &self.abos.sauvegardes;
+        let (articles, reste) = std::mem::take(&mut self.articles).into_iter().partition(|a| a.flux == url && !garde.contains(&a.id));
+        self.articles = reste;
+        if self.choix == Choix::Flux(url.into()) {
+            self.choix = Choix::Tous;
+        }
+        if self.courant().is_none() {
+            self.sel = None;
+        }
+        self.sale_abos = true;
+        self.sale_articles = true;
+        let t = format!("{} supprimé", flux.titre);
+        self.message = Some(Message { texte: t, fin: ctx.input(|i| i.time) + 7.0, annule: Some(Annulation::Flux(Retire { place, flux, articles })) });
+    }
+
+    fn annule(&mut self, a: Annulation) {
+        let mut r = match a {
+            Annulation::Flux(r) => r,
+            Annulation::Import(urls) => {
+                let partis: HashSet<String> = urls.into_iter().collect();
+                for f in self.abos.flux.clone().iter().filter(|f| partis.contains(&f.url)) {
+                    self.abos.note_suppression(&f.url, f.ajoute);
+                }
+                self.abos.flux.retain(|f| !partis.contains(&f.url));
+                let garde = &self.abos.sauvegardes;
+                self.articles.retain(|a| !partis.contains(&a.flux) || garde.contains(&a.id));
+                self.erreurs.retain(|u, _| !partis.contains(u));
+                self.choix = Choix::Tous;
+                if self.courant().is_none() {
+                    self.sel = None;
+                }
+                self.sale_abos = true;
+                self.sale_articles = true;
+                return;
+            }
+            Annulation::Dossier(avant) => {
+                for f in &mut self.abos.flux {
+                    if let Some((_, d)) = avant.iter().find(|(u, _)| *u == f.url) {
+                        f.dossier = d.clone();
+                    }
+                }
+                self.abos.flux.sort_by_key(|f| avant.iter().position(|(u, _)| *u == f.url).unwrap_or(usize::MAX));
+                self.sale_abos = true;
+                return;
+            }
+            Annulation::Lus(ids) => {
+                for id in ids {
+                    self.sale_abos |= self.abos.marque_non_lu(&id);
+                    self.caches.remove(&id);
+                }
+                return;
+            }
+            Annulation::PlusTard(id) => {
+                self.abos.garde(id);
+                self.sale_abos = true;
+                return;
+            }
+        };
+        if self.abos.contient(&r.flux.url) {
+            return;
+        }
+        r.flux.ajoute = self.abos.date_ajout(&r.flux.url);
+        self.abos.flux.insert(r.place.min(self.abos.flux.len()), r.flux);
+        self.articles.extend(r.articles);
+        self.articles.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| a.id.cmp(&b.id)));
+        self.sale_abos = true;
+        self.sale_articles = true;
+    }
+
+    // ---- export en Markdown ----
+
+    fn choisit_notes(&mut self, ctx: &Context, id: Option<String>) {
+        if std::mem::replace(&mut self.dialogue, true) {
+            return;
+        }
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let d = rfd::FileDialog::new().set_title("Dossier des articles exportés").pick_folder();
+            let _ = tx.send(Msg::Notes(d, id));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Exporte l'article demandé, une fois son texte complet arrivé.
+    fn exporte(&mut self, ctx: &Context) {
+        let Some(id) = self.a_exporter.clone() else { return };
+        let ouvert = self.sel.as_ref() == Some(&id);
+        let Some(a) = self.articles.iter().find(|a| a.id == id) else {
+            self.a_exporter = None;
+            return;
+        };
+        let a_venir = ouvert && self.extrait && a.lien.is_some() && !self.complets.contains_key(&id);
+        if a.complet.is_none() && (a_venir || matches!(self.complets.get(&id), Some(Complet::EnCours))) {
+            if self.message.is_none() {
+                self.dit(ctx, "Export dès que le texte complet arrive");
+            }
+            return;
+        }
+        self.a_exporter = None;
+        // un dossier déplacé ou débranché est redemandé, jamais recréé ailleurs
+        let Some(d) = self.reg.notes.clone().filter(|d| d.is_dir()) else {
+            return self.choisit_notes(ctx, Some(id));
+        };
+        let r = note::enregistre(&d, a, &Self::blocs_de(a, ouvert && self.du_flux));
+        let nom = d.file_name().map_or(d.display().to_string(), |n| n.to_string_lossy().into_owned());
+        match r {
+            Ok(Some(_)) => self.dit_longtemps(ctx, format!("Article exporté dans {nom}")),
+            Ok(None) => self.dit_longtemps(ctx, format!("Article déjà exporté dans {nom}")),
+            Err(_) => self.dit_longtemps(ctx, format!("Impossible d’écrire dans {nom}")),
+        }
+    }
+
+    // ---- dossiers ----
+
+    fn met_en_dossier(&mut self, url: &str, dossier: Option<String>) {
+        if let Some(d) = &dossier {
+            // qu'on voie où il est parti
+            self.sale_reg |= self.reg.replies.remove(d);
+        }
+        if let Some(f) = self.abos.flux.iter_mut().find(|f| f.url == url) {
+            f.dossier = dossier;
+            self.sale_abos = true;
+        }
+    }
+
+    fn renomme_dossier(&mut self, avant: &str, saisi: &str) {
+        // changer seulement les majuscules est permis
+        let memes = saisi.trim().to_lowercase() == avant.to_lowercase();
+        let Some(nom) = (if memes { Some(saisi.trim().to_string()) } else { self.abos.nom_dossier(saisi) }) else { return };
+        for f in self.abos.flux.iter_mut().filter(|f| f.dossier.as_deref() == Some(avant)) {
+            f.dossier = Some(nom.clone());
+        }
+        if self.reg.replies.remove(avant) {
+            self.reg.replies.insert(nom.clone());
+            self.sale_reg = true;
+        }
+        if self.choix == Choix::Dossier(avant.into()) {
+            self.choix = Choix::Dossier(nom);
+        }
+        self.sale_abos = true;
+    }
+
+    /// Retire le dossier ; ses flux restent dans la liste.
+    fn defait_dossier(&mut self, ctx: &Context, nom: &str) {
+        let avant = self.abos.flux.iter().map(|f| (f.url.clone(), f.dossier.clone())).collect();
+        for f in self.abos.flux.iter_mut().filter(|f| f.dossier.as_deref() == Some(nom)) {
+            f.dossier = None;
+        }
+        self.sale_abos = true;
+        let texte = "Dossier supprimé, ses flux sont gardés".into();
+        self.message = Some(Message { texte, fin: ctx.input(|i| i.time) + 7.0, annule: Some(Annulation::Dossier(avant)) });
+    }
+
+    /// Remet les flux d'un même dossier côte à côte après un changement.
+    fn regroupe(&mut self) {
+        if self.sale_abos {
+            self.abos.regroupe();
+        }
+        if matches!(&self.choix, Choix::Dossier(d) if !self.abos.flux.iter().any(|f| f.dossier.as_ref() == Some(d))) {
+            self.choix = Choix::Tous;
+        }
+    }
+
+    fn dit(&mut self, ctx: &Context, t: &str) {
+        self.message = Some(Message { texte: t.into(), fin: ctx.input(|i| i.time) + 2.2, annule: None });
+    }
+
+    fn dit_longtemps(&mut self, ctx: &Context, t: String) {
+        self.message = Some(Message { texte: t, fin: ctx.input(|i| i.time) + 7.0, annule: None });
+    }
+
+    fn choisit_import(&mut self, ctx: &Context) {
+        if std::mem::replace(&mut self.dialogue, true) {
+            return;
+        }
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let f = rfd::FileDialog::new().set_title("Importer des flux").add_filter("Liste de flux (OPML)", &["opml", "xml"]).pick_file();
+            let r = f.map(|f| match std::fs::metadata(&f) {
+                Ok(m) if m.len() > 10 * 1024 * 1024 => Err("Ce fichier est trop gros pour une liste de flux.".into()),
+                _ => std::fs::read(&f).map_err(|_| "Ce fichier n’a pas pu être lu.".to_string()).and_then(|o| opml::lit(&o)),
+            });
+            let _ = tx.send(Msg::Import(r));
+            ctx.request_repaint();
+        });
+    }
+
+    fn choisit_export(&mut self, ctx: &Context) {
+        if std::mem::replace(&mut self.dialogue, true) {
+            return;
+        }
+        let (tx, ctx, texte) = (self.tx.clone(), ctx.clone(), opml::ecrit(&self.abos.flux));
+        std::thread::spawn(move || {
+            let d = rfd::FileDialog::new().set_title("Exporter les flux").add_filter("Liste de flux (OPML)", &["opml"]);
+            let f = d.set_file_name("flux-dotreader.opml").save_file();
+            let r = f.map(|f| std::fs::write(f, texte).map_err(|_| "Le fichier n’a pas pu être écrit.".to_string()));
+            let _ = tx.send(Msg::Export(r));
+            ctx.request_repaint();
+        });
+    }
+
+    fn importe(&mut self, ctx: &Context, v: Vec<opml::Entree>) {
+        let connus: HashSet<String> = self.abos.flux.iter().map(|f| opml::cle(&f.url)).collect();
+        let total = v.len();
+        let neufs: Vec<opml::Entree> = v.into_iter().filter(|(u, ..)| !connus.contains(&opml::cle(u))).collect();
+        let deja = total - neufs.len();
+        if neufs.is_empty() {
+            self.dit_longtemps(ctx, "Tous ces flux sont déjà dans ta liste".into());
+            return;
+        }
+        let urls: Vec<String> = neufs.iter().map(|(u, ..)| u.clone()).collect();
+        for (url, titre, dossier) in neufs {
+            let dossier = dossier.and_then(|d| self.abos.nom_dossier(&d));
+            let ajoute = self.abos.date_ajout(&url);
+            self.abos.flux.push(Flux { url, titre, ajoute, dossier });
+        }
+        self.sale_abos = true;
+        let mut t = if urls.len() == 1 { "1 flux importé".to_string() } else { format!("{} flux importés", urls.len()) };
+        if deja > 0 {
+            t += &format!(", {deja} déjà là");
+        }
+        self.telecharge(ctx, urls.iter().cloned().collect());
+        self.message = Some(Message { texte: t, fin: ctx.input(|i| i.time) + 7.0, annule: Some(Annulation::Import(urls)) });
+    }
+
+    fn cherche(&mut self, ctx: &Context) {
+        self.numero_ajout += 1;
+        let n = self.numero_ajout;
+        let Some(a) = &mut self.ajout else { return };
+        if a.cherche {
+            return;
+        }
+        a.erreur = reseau::normalise(&a.saisie).err();
+        if a.erreur.is_some() {
+            return;
+        }
+        let client = match &self.client {
+            Ok(c) => c.clone(),
+            Err(e) => {
+                a.erreur = Some(e.clone());
+                return;
+            }
+        };
+        a.cherche = true;
+        a.numero = n;
+        let (tx, ctx, saisie) = (self.tx.clone(), ctx.clone(), a.saisie.clone());
+        std::thread::spawn(move || {
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| recherche::cherche(&client, &saisie)))
+                .unwrap_or_else(|_| Err("Ce site n’a pas pu être lu.".into()));
+            let _ = tx.send(Msg::Ajout(n, r));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Écrit ce qui a changé, au plus une fois par seconde.
+    fn enregistre(&mut self, ctx: &Context, tout_de_suite: bool) {
+        if !(self.sale_abos || self.sale_articles || self.sale_reg || self.sale_suivis) {
+            return;
+        }
+        let quand = *self.ecriture.get_or_insert_with(|| Instant::now() + Duration::from_secs(1));
+        let reste = quand.saturating_duration_since(Instant::now());
+        if !tout_de_suite && !reste.is_zero() {
+            ctx.request_repaint_after(reste);
+            return;
+        }
+        self.ecriture = None;
+        let mut ok = true;
+        if std::mem::take(&mut self.sale_abos) {
+            ok &= self.coffre.ecrit_abonnements(&self.abos).is_ok();
+            self.prevoit_synchro(ctx);
+        }
+        if std::mem::take(&mut self.sale_articles) {
+            ok &= self.coffre.ecrit_articles(&self.articles).is_ok();
+        }
+        if std::mem::take(&mut self.sale_reg) {
+            ok &= self.coffre.ecrit_reglages(&self.reg).is_ok();
+        }
+        if std::mem::take(&mut self.sale_suivis) {
+            ok &= self.coffre.ecrit_suivis(&self.suivis).is_ok();
+        }
+        if !ok {
+            self.dit(ctx, "Enregistrement impossible sur le disque");
+        }
+    }
+
+    fn clavier(&mut self, ctx: &Context) {
+        if self.ajout.is_some() {
+            if ctx.input(|i| i.key_pressed(Key::Escape)) {
+                self.ajout = None;
+            }
+            return;
+        }
+        if self.lien.connexion.is_some() {
+            if ctx.input(|i| i.key_pressed(Key::Escape)) {
+                self.annule_connexion();
+            }
+            return;
+        }
+        if self.rangement.is_some() {
+            if ctx.input(|i| i.key_pressed(Key::Escape)) {
+                self.rangement = None;
+            }
+            return;
+        }
+        // Échap a déjà retiré le focus du champ : il ne doit pas aussi fermer la page
+        if self.page == Page::Flux && self.renomme.is_some() {
+            return;
+        }
+        if ctx.wants_keyboard_input() || ctx.input(|i| i.modifiers.ctrl || i.modifiers.alt || i.modifiers.command) {
+            return;
+        }
+        let p = |k| ctx.input(|i| i.key_pressed(k));
+        if p(Key::Escape) {
+            if self.tiroir {
+                self.tiroir = false;
+            } else if self.page != Page::Lecture {
+                self.page = Page::Lecture;
+            } else {
+                self.seul = false;
+            }
+        }
+        if p(Key::J) {
+            self.avance(1);
+        }
+        if p(Key::K) {
+            self.avance(-1);
+        }
+        if p(Key::R) {
+            self.range_lus();
+            self.actualise(ctx);
+        }
+        let zoom: f32 = ctx.input(|i| {
+            let mut z = 0.0;
+            for e in &i.events {
+                if let egui::Event::Text(t) = e {
+                    z += if t == "+" || t == "=" { 1.0 } else if t == "-" || t == "−" { -1.0 } else { 0.0 };
+                }
+            }
+            z
+        });
+        if zoom != 0.0 {
+            self.reg.zoom(zoom);
+            self.sale_reg = true;
+        }
+        if self.page != Page::Lecture || self.courant().is_none() {
+            return;
+        }
+        if p(Key::S) {
+            self.sauvegarde(ctx);
+        }
+        if p(Key::U) {
+            self.bascule_lu(ctx);
+        }
+        if p(Key::E) {
+            self.a_exporter = self.sel.clone();
+        }
+        if p(Key::F) {
+            self.seul = !self.seul;
+        }
+        if p(Key::A) {
+            self.tiroir = !self.tiroir;
+        }
+        // Entrée et Espace actionnent le bouton qui a le focus, s'il y en a un
+        if ctx.memory(|m| m.focused().is_some()) {
+            return;
+        }
+        if p(Key::Enter) {
+            self.navigateur(ctx, None);
+        }
+        if p(Key::Space) {
+            if ctx.input(|i| i.modifiers.shift) {
+                self.cible = Some((self.cible.unwrap_or(self.offset) - self.hauteur * 0.85).max(0.0));
+            } else if self.offset >= self.course - 4.0 {
+                self.avance(1);
+            } else {
+                self.cible = Some((self.cible.unwrap_or(self.offset) + self.hauteur * 0.85).min(self.course));
+            }
+        }
+    }
+
+    // ---- interface ----
+
+    /// Redimensionnement par les bords, la fenêtre n'ayant pas de cadre système.
+    fn bords(&self, ctx: &Context, r: Rect) -> bool {
+        if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
+            return false;
+        }
+        let Some(q) = ctx.input(|i| i.pointer.hover_pos()) else { return false };
+        let b = 5.0;
+        let (o, e, n, s) = (q.x < r.left() + b, q.x > r.right() - b, q.y < r.top() + b, q.y > r.bottom() - b);
+        use ResizeDirection as D;
+        let (d, c) = match (o, e, n, s) {
+            (true, _, true, _) => (D::NorthWest, CursorIcon::ResizeNwSe),
+            (_, true, _, true) => (D::SouthEast, CursorIcon::ResizeNwSe),
+            (_, true, true, _) => (D::NorthEast, CursorIcon::ResizeNeSw),
+            (true, _, _, true) => (D::SouthWest, CursorIcon::ResizeNeSw),
+            (true, ..) => (D::West, CursorIcon::ResizeHorizontal),
+            (_, true, ..) => (D::East, CursorIcon::ResizeHorizontal),
+            (_, _, true, _) => (D::North, CursorIcon::ResizeVertical),
+            (_, _, _, true) => (D::South, CursorIcon::ResizeVertical),
+            _ => return false,
+        };
+        ctx.set_cursor_icon(c);
+        if ctx.input(|i| i.pointer.primary_pressed()) {
+            ctx.send_viewport_cmd(ViewportCommand::BeginResize(d));
+        }
+        true
+    }
+
+    fn barre(&mut self, ui: &mut Ui, p: &Pal, r: Rect, au_bord: bool) {
+        let ctx = ui.ctx().clone();
+        let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+        let rep = ui.interact(r, Id::new("barre"), Sense::click_and_drag());
+        if rep.drag_started() && !au_bord {
+            ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+        }
+        if rep.double_clicked() {
+            ctx.send_viewport_cmd(ViewportCommand::Maximized(!max));
+        }
+        let y = r.center().y;
+        ui.painter().circle_filled(pos2(r.left() + 25.0, y), 5.0, p.accent);
+        let nom = ui.painter().text(pos2(r.left() + 40.0, y), Align2::LEFT_CENTER, "DOTREADER", theme::mono(13.0), p.ink);
+
+        let etat = if !self.en_cours.is_empty() {
+            "Actualisation…".to_string()
+        } else {
+            match (self.erreurs.len(), self.derniere) {
+                (0, _) if self.lien.erreur.is_some() => "Synchro impossible".into(),
+                (0, Some(d)) => format!("Actualisé à {}", heure(d)),
+                (0, None) => "Actualiser".into(),
+                (1, _) => "1 flux injoignable".into(),
+                (n, _) => format!("{n} flux injoignables"),
+            }
+        };
+        let l = dessin::largeur(ui, &etat, theme::mono(13.0));
+        let re = Rect::from_min_size(pos2(nom.right() + 14.0, y - 13.0), vec2(l + 12.0, 26.0));
+        let b = dessin::bouton(ui, re, Id::new("actualise"), "Actualiser les flux");
+        let b = b.on_hover_text(self.lien.erreur.as_deref().unwrap_or("Actualiser (R)"));
+        let c = if b.hovered() || !self.erreurs.is_empty() || self.lien.erreur.is_some() { p.ink } else { p.dim };
+        ui.painter().text(re.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, etat, theme::mono(13.0), c);
+        dessin::contour_focus(ui, p, &b, 6.0);
+        if b.clicked() {
+            self.range_lus();
+            self.actualise(&ctx);
+        }
+
+        for (i, nom) in ["Fermer", "Agrandir", "Réduire"].into_iter().enumerate() {
+            let c = pos2(r.right() - 26.0 - i as f32 * 34.0, y);
+            let b = dessin::bouton(ui, Rect::from_center_size(c, vec2(28.0, 28.0)), Id::new(nom), nom);
+            ui.painter().circle_filled(c, 13.0, if b.hovered() { p.survol } else { p.key });
+            let t = Stroke::new(1.6_f32, p.ink);
+            match i {
+                0 => dessin::croix(ui, c, 4.0, t),
+                1 => {
+                    ui.painter().rect_stroke(Rect::from_center_size(c, vec2(8.0, 8.0)), 0.0, t);
+                }
+                _ => {
+                    ui.painter().line_segment([c - vec2(4.5, 0.0), c + vec2(4.5, 0.0)], t);
+                }
+            }
+            dessin::contour_focus(ui, p, &b, 15.0);
+            if b.clicked() {
+                ctx.send_viewport_cmd(match i {
+                    0 => ViewportCommand::Close,
+                    1 => ViewportCommand::Maximized(!max),
+                    _ => ViewportCommand::Minimized(true),
+                });
+            }
+        }
+        self.annonce(ui, p, r);
+    }
+
+    /// Message temporaire, avec « Annuler » après une suppression.
+    fn annonce(&mut self, ui: &mut Ui, p: &Pal, r: Rect) {
+        let t = ui.input(|i| i.time);
+        let Some(m) = &self.message else { return };
+        if t > m.fin {
+            self.message = None;
+            return;
+        }
+        ui.ctx().request_repaint_after(Duration::from_secs_f64((m.fin - t).max(0.02)));
+        let g = dessin::texte(ui, &m.texte, theme::sans(15.0), p.body, 320.0, 1);
+        let plus = if m.annule.is_some() { dessin::largeur(ui, "Annuler", theme::gras(15.0)) + 18.0 } else { 0.0 };
+        let b = Rect::from_center_size(pos2(r.center().x, r.center().y + 1.0), vec2(g.size().x + 36.0 + plus, 34.0));
+        ui.painter().rect_filled(b, 17.0, p.ink);
+        ui.painter().galley(pos2(b.left() + 18.0, b.center().y - g.size().y / 2.0), g, p.body);
+        if plus > 0.0 {
+            let z = Rect::from_min_max(pos2(b.right() - plus - 10.0, b.top()), b.max);
+            let rep = dessin::bouton(ui, z, Id::new("annule"), "Annuler");
+            let d = pos2(b.right() - 18.0, b.center().y);
+            let mot = ui.painter().text(d, Align2::RIGHT_CENTER, "Annuler", theme::gras(15.0), p.body);
+            ui.painter().line_segment([mot.left_bottom(), mot.right_bottom()], Stroke::new(2.0_f32, p.accent));
+            if rep.clicked() {
+                if let Some(x) = self.message.take().and_then(|m| m.annule) {
+                    self.annule(x);
+                }
+            }
+        }
+    }
+
+    fn colonne_flux(&mut self, ui: &mut Ui, p: &Pal, r: Rect) {
+        let h = match self.reg.densite {
+            Densite::Compacte => 31.0,
+            Densite::Normale => 38.0,
+            Densite::Aeree => 45.0,
+        };
+        let mut non_lus: HashMap<&str, usize> = HashMap::new();
+        for a in self.articles.iter().filter(|a| !self.abos.lus.contains_key(&a.id)) {
+            *non_lus.entry(a.flux.as_str()).or_default() += 1;
+        }
+        let total = self.abos.flux.iter().filter_map(|f| non_lus.get(f.url.as_str())).sum();
+        let sauves = self.articles.iter().filter(|a| self.abos.sauvegardes.contains(&a.id)).count();
+        let mut lignes = vec![
+            (Choix::Tous, "Tous les flux".to_string(), total, None, None),
+            (Choix::Sauvegardes, "À lire plus tard".to_string(), sauves, None, None),
+        ];
+        let non_lus = |f: &Flux| non_lus.get(f.url.as_str()).copied().unwrap_or(0);
+        for g in self.abos.flux.chunk_by(|a, b| a.dossier == b.dossier) {
+            let ouvert = g[0].dossier.as_ref().map(|d| !self.reg.replies.contains(d));
+            if let Some(d) = &g[0].dossier {
+                lignes.push((Choix::Dossier(d.clone()), d.clone(), g.iter().map(non_lus).sum(), None, ouvert));
+            }
+            if ouvert != Some(false) {
+                lignes.extend(g.iter().map(|f| (Choix::Flux(f.url.clone()), f.titre.clone(), non_lus(f), self.erreurs.get(&f.url).cloned(), ouvert)));
+            }
+        }
+
+        let haut = Rect::from_min_max(r.min, pos2(r.right(), r.bottom() - 138.0));
+        let mut u = enfant(ui, haut, "flux");
+        let (mut choisi, mut plie) = (None, None);
+        ScrollArea::vertical().id_salt("flux").auto_shrink(false).show(&mut u, |ui| {
+            for (n, (c, nom, compte, erreur, ouvert)) in lignes.into_iter().enumerate() {
+                if n == 2 {
+                    let (s, _) = ui.allocate_exact_size(vec2(ui.available_width(), 21.0), Sense::hover());
+                    ui.painter().hline(s.left() + 12.0..=s.right() - 12.0, s.center().y, Stroke::new(1.0_f32, p.line));
+                }
+                let (l, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+                let id = match &c {
+                    Choix::Flux(u) => Id::new(("flux", u)),
+                    Choix::Dossier(d) => Id::new(("dossier", d)),
+                    _ => Id::new(("flux", n)),
+                };
+                let mut rep = dessin::bouton(ui, l, id, &nom);
+                let on = self.choix == c;
+                let dessus = ui.rect_contains_pointer(l);
+                if on || dessus {
+                    ui.painter().rect_filled(l, h / 2.0, if on { p.ink } else { p.survol });
+                }
+                let encre = if on { p.body } else { p.ink };
+                // dans un dossier, les noms sont décalés sous le sien
+                let marge = if ouvert.is_some() { 30.0 } else { 12.0 };
+                if let (Choix::Dossier(d), Some(o)) = (&c, ouvert) {
+                    let z = Rect::from_min_size(l.min, vec2(28.0, l.height()));
+                    let t = if o { "Replier" } else { "Déplier" };
+                    let f = dessin::bouton(ui, z, id.with("plie"), &format!("{t} {nom}")).on_hover_text(t);
+                    dessin::chevron(ui, pos2(l.left() + 17.0, l.center().y), o, if on || f.hovered() { encre } else { p.dim });
+                    dessin::contour_focus(ui, p, &f, 8.0);
+                    if f.clicked() {
+                        plie = Some(d.clone());
+                    }
+                }
+                let g = dessin::texte(ui, &nom, theme::sans(15.5), encre, l.width() - 44.0 - marge, 1);
+                ui.painter().galley(pos2(l.left() + marge, l.center().y - g.size().y / 2.0), g, encre);
+                let d = l.right_center() - vec2(14.0, 0.0);
+                if erreur.is_some() {
+                    ui.painter().text(d, Align2::RIGHT_CENTER, "!", theme::mono(14.0), if on { p.body } else { p.accent_texte });
+                } else if compte > 0 {
+                    ui.painter().text(d, Align2::RIGHT_CENTER, compte.to_string(), theme::mono(12.0), if on { p.body } else { p.dim });
+                }
+                if let Some(e) = erreur {
+                    rep = rep.on_hover_text(e);
+                }
+                dessin::contour_focus(ui, p, &rep, h / 2.0);
+                if rep.clicked() {
+                    choisi = Some(c);
+                }
+            }
+        });
+        if let Some(c) = choisi {
+            self.choix = c;
+            self.range_lus();
+        }
+        if let Some(d) = plie {
+            if !self.reg.replies.remove(&d) {
+                // le flux affiché disparaît de la colonne : on montre son dossier
+                if matches!(&self.choix, Choix::Flux(u) if self.abos.flux.iter().any(|f| f.url == *u && f.dossier.as_ref() == Some(&d))) {
+                    self.choix = Choix::Dossier(d.clone());
+                    self.range_lus();
+                }
+                self.reg.replies.insert(d);
+            }
+            self.sale_reg = true;
+        }
+        let b = |n: f32| Rect::from_min_size(pos2(r.left(), r.bottom() - n), vec2(r.width(), 36.0));
+        if dessin::pilule_dans(ui, p, b(124.0), Id::new("ajouter"), "Ajouter un flux", theme::sans(15.0), false, false).clicked() {
+            self.ajout = Some(Ajout { debut: true, ..Default::default() });
+        }
+        let gere = self.page == Page::Flux;
+        if dessin::pilule_dans(ui, p, b(80.0), Id::new("gerer"), "Gérer les flux", theme::sans(15.0), gere, false).clicked() {
+            self.page = if gere { Page::Lecture } else { Page::Flux };
+            self.renomme = None;
+            self.tiroir = false;
+        }
+        let morts = self.santes().iter().filter(|s| s.mort()).count();
+        if morts > 0 {
+            let t = if morts == 1 { "1 mort".to_string() } else { format!("{morts} morts") };
+            ui.painter().text(b(80.0).right_center() - vec2(14.0, 0.0), Align2::RIGHT_CENTER, t, theme::mono(12.0), if gere { p.body } else { p.accent_texte });
+        }
+        if dessin::pilule_dans(ui, p, b(36.0), Id::new("reglages"), "Réglages", theme::sans(15.0), self.page == Page::Reglages, false).clicked() {
+            self.page = if self.page == Page::Reglages { Page::Lecture } else { Page::Reglages };
+            self.copies = None;
+            self.a_confirmer = None;
+            self.tiroir = false;
+        }
+    }
+
+    fn colonne_articles(&mut self, ui: &mut Ui, p: &Pal, r: Rect) {
+        let (marge, t1, rangs, t2, entre, cote) = match self.reg.densite {
+            Densite::Compacte => (4.0, 14.5, 1, 12.0, 0.0, 34.0),
+            Densite::Normale => (10.0, 15.5, 2, 13.0, 3.0, 56.0),
+            Densite::Aeree => (16.0, 17.0, 3, 13.5, 6.0, 72.0),
+        };
+        let v = self.visibles();
+        let maintenant = modele::maintenant();
+        let (mut ouvre, mut garde) = (None, None);
+        let mut a_l_ecran = HashSet::new();
+        let mut u = enfant(ui, r, "articles");
+        if v.is_empty() {
+            let t = match self.choix {
+                Choix::Sauvegardes => "Rien à lire plus tard. Survole un article et clique sur le marque-page, ou appuie sur S pendant la lecture.",
+                _ if self.abos.flux.is_empty() => "Aucun flux. Colle l’adresse d’un site avec « Ajouter un flux ».",
+                _ if !self.en_cours.is_empty() => "Chargement des articles…",
+                _ if self.articles.iter().any(|a| self.caches.contains(&a.id)) => "Tout est lu.",
+                _ => "Aucun article pour l’instant.",
+            };
+            let g = dessin::texte(ui, t, theme::sans(15.0), p.dim, r.width() - 40.0, 6);
+            ui.painter().galley(r.min + vec2(22.0, 14.0), g, p.dim);
+            return;
+        }
+        let sel = self.sel.clone();
+        let montre = std::mem::take(&mut self.montre_sel);
+        let cle = match &self.choix {
+            Choix::Tous => "*",
+            Choix::Sauvegardes => "s",
+            Choix::Flux(u) | Choix::Dossier(u) => u.as_str(),
+        };
+        // un défilement voulu : la molette ou la barre, pas la liste qui suit l'article ouvert au clavier
+        let dessus = ui.rect_contains_pointer(r);
+        let a_la_main = ui.input(|i| (dessus && i.smooth_scroll_delta.y < 0.0) || (i.pointer.primary_down() && i.pointer.press_origin().is_some_and(|q| r.contains(q))));
+        let mut bas = vec![];
+        let mut aire = ScrollArea::vertical().id_salt(("articles", cle)).auto_shrink(false);
+        if std::mem::take(&mut self.liste_en_haut) {
+            aire = aire.vertical_scroll_offset(0.0);
+        }
+        let vue = aire.show(&mut u, |ui| {
+            let l = ui.available_width() - 8.0;
+            let haut = ui.min_rect().top();
+            for i in v {
+                let a = &self.articles[i];
+                let lu = self.abos.lus.contains_key(&a.id);
+                let on = sel.as_deref() == Some(a.id.as_str());
+                let encre = if on { p.accent_texte } else if lu { p.dim } else { p.ink };
+                let police = if lu || on { theme::sans(t1) } else { theme::gras(t1) };
+                let image = a.image.as_deref().filter(|u| self.reg.vignettes && !matches!(self.vignettes.etat(u), Etat::Ratee));
+                let pris = if image.is_some() { cote + 12.0 } else { 0.0 };
+                let g = dessin::texte(ui, &a.titre, police, encre, l - 34.0 - pris, rangs);
+                let h2 = t2 * 1.3;
+                // même hauteur lu ou non lu, pour que la liste ne saute pas quand le titre perd son gras
+                let h1 = [theme::sans(t1), theme::gras(t1)].map(|f| dessin::texte(ui, &a.titre, f, encre, l - 34.0 - pris, rangs).size().y);
+                let (z, _) = ui.allocate_exact_size(vec2(l, marge * 2.0 + (h1[0].max(h1[1]) + entre + h2).max(if image.is_some() { cote } else { 0.0 })), Sense::hover());
+                if !lu {
+                    bas.push((i, z.bottom() - haut));
+                }
+                if on && montre {
+                    ui.scroll_to_rect(z.expand(4.0), None);
+                }
+                if !ui.is_rect_visible(z) {
+                    continue;
+                }
+                let rep = dessin::bouton(ui, z, Id::new(("article", &a.id)), &a.titre);
+                let dessus = ui.rect_contains_pointer(z);
+                if on || dessus {
+                    ui.painter().rect_filled(z, 8.0, if on { p.key } else { p.survol });
+                }
+                if let Some(u) = image {
+                    a_l_ecran.insert(u.to_string());
+                    let c = Rect::from_min_size(pos2(z.right() - 12.0 - cote, z.top() + marge), vec2(cote, cote));
+                    if let Etat::Prete { texture, fond, .. } = self.vignettes.etat(u) {
+                        if let Some(f) = fond.couleur(p.sombre) {
+                            ui.painter().rect_filled(c, 6.0, f);
+                        }
+                        // un article lu s'efface un peu, comme son titre
+                        let teinte = if lu && !on { Color32::WHITE.gamma_multiply(0.5) } else { Color32::WHITE };
+                        egui::Image::new((texture.id(), c.size())).rounding(6.0).tint(teinte).paint_at(ui, c);
+                    } else {
+                        ui.painter().rect_filled(c, 6.0, p.key);
+                    }
+                }
+                let droite = z.right() - pris;
+                let ligne1 = g.rows.first().map_or(t1, |r| r.rect.height());
+                if !lu {
+                    ui.painter().circle_filled(pos2(z.left() + 10.0, z.top() + marge + ligne1 / 2.0), 3.5, p.accent);
+                }
+                let y2 = z.top() + marge + g.size().y + entre + h2 / 2.0;
+                ui.painter().galley(z.min + vec2(22.0, marge), g, encre);
+                let s = dessin::texte(ui, &a.source, theme::sans(t2), p.dim, l - 100.0 - pris, 1);
+                ui.painter().galley(pos2(z.left() + 22.0, y2 - s.size().y / 2.0), s, p.dim);
+                // au survol, le marque-page remplace l'âge de l'article
+                let plus_tard = self.abos.sauvegardes.contains(&a.id);
+                if dessus {
+                    let c = pos2(droite - 20.0, y2);
+                    let nom = if plus_tard { "Retirer de « À lire plus tard »" } else { "Lire plus tard" };
+                    let m = dessin::bouton(ui, Rect::from_center_size(c, vec2(34.0, 26.0)), Id::new(("plus-tard", &a.id)), nom).on_hover_text(nom);
+                    dessin::marque(ui, c, plus_tard, if plus_tard || m.hovered() { p.accent } else { p.dim });
+                    if m.clicked() {
+                        garde = Some(a.id.clone());
+                    }
+                } else {
+                    let d = ui.painter().text(pos2(droite - 12.0, y2), Align2::RIGHT_CENTER, age(a.date, maintenant), theme::mono(t2 - 0.5), p.dim);
+                    if plus_tard {
+                        dessin::marque(ui, pos2(d.left() - 14.0, y2), true, p.accent);
+                    }
+                }
+                dessin::contour_focus(ui, p, &rep, 8.0);
+                if rep.clicked() {
+                    ouvre = Some(i);
+                }
+            }
+            ui.clip_rect().top() - haut
+        });
+        // « À lire plus tard » garde ses articles non lus tant qu'on ne les ouvre pas
+        if a_la_main && self.choix != Choix::Sauvegardes {
+            let fin = vue.content_size.y - vue.inner_rect.height();
+            let ids: Vec<String> = depasses(&bas, vue.inner, vue.state.offset.y, fin).into_iter().map(|i| self.articles[i].id.clone()).collect();
+            if !ids.is_empty() {
+                self.depasse(&ui.ctx().clone(), ids);
+            }
+        }
+        self.vignettes.a_l_ecran(a_l_ecran);
+        if let Some(id) = garde {
+            self.bascule(&ui.ctx().clone(), id);
+        }
+        if let Some(i) = ouvre {
+            self.ouvre(i);
+            self.montre_sel = false;
+        }
+    }
+
+    fn panneau_lecture(&mut self, ui: &mut Ui, p: &Pal, r: Rect) {
+        let ctx = ui.ctx().clone();
+        let p = &if self.seul { Pal { panel: p.body, ..*p } } else { *p };
+        if !self.seul {
+            ui.painter().rect(r.shrink(0.5), 14.0, p.panel, Stroke::new(1.0_f32, p.line));
+        }
+        let r = r.shrink(1.0);
+        match self.page {
+            Page::Reglages => return self.page_reglages(ui, p, r),
+            Page::Flux => return self.page_flux(ui, p, r),
+            Page::Lecture => {}
+        }
+        let Some(a) = self.courant().cloned() else {
+            let t = "Choisis un article, ou appuie sur J pour lire le premier.";
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, t, theme::sans(16.0), p.dim);
+            return;
+        };
+
+        // Les touches : fixes quand le tiroir est ouvert, sinon au survol du haut.
+        let maintenant = ctx.input(|i| i.time);
+        let souris = ctx.input(|i| i.pointer.hover_pos()).filter(|_| self.ajout.is_none());
+        if souris.is_some_and(|q| r.contains(q) && q.y < r.top() + ZONE_TOUCHES) {
+            self.touches_vues = maintenant;
+            self.touches = true;
+        } else if self.touches {
+            let reste = self.touches_vues + DELAI_TOUCHES - maintenant;
+            if reste <= 0.0 {
+                self.touches = false;
+            } else {
+                ctx.request_repaint_after(Duration::from_secs_f64(reste + 0.01));
+            }
+        }
+        let visible = self.tiroir || self.touches;
+        let alpha = ctx.animate_bool_with_time(Id::new("touches"), visible, 0.16);
+        let haut_tiroir = if self.tiroir { HAUT_TOUCHES + 256.0 } else { 0.0 };
+        let zone = Rect::from_min_max(pos2(r.left(), r.top() + haut_tiroir), r.max);
+
+        // défilement animé de la barre d'espace, interrompu par la molette
+        let molette = ctx.input(|i| i.raw_scroll_delta.y);
+        // l'élan du geste qui a ouvert cet article ne doit pas le faire défiler
+        self.pousse.avance(ctx.input(|i| i.unstable_dt));
+        if !self.pousse.en_pause() {
+            ctx.request_repaint();
+        }
+        if self.pousse.gel > 0.0 {
+            ctx.input_mut(|i| i.smooth_scroll_delta.y = 0.0);
+        } else if molette != 0.0 {
+            self.cible = None;
+        }
+        let au_bout = self.offset >= self.course - 2.0;
+        let dessus = ui.rect_contains_pointer(zone);
+        let mut aire = ScrollArea::vertical().id_salt("lecture").auto_shrink(false);
+        if let Some(c) = self.cible {
+            let dt = ctx.input(|i| i.stable_dt).min(0.05);
+            self.offset += (c - self.offset) * (dt * 14.0).min(1.0);
+            if (c - self.offset).abs() < 0.7 {
+                self.offset = c;
+                self.cible = None;
+            }
+            aire = aire.vertical_scroll_offset(self.offset);
+            ctx.request_repaint();
+        } else if let Some(s) = self.saut.take() {
+            aire = aire.vertical_scroll_offset(s);
+        }
+        // même délai que le texte complet : passer vite ne télécharge rien
+        let reste = Duration::from_millis(250).saturating_sub(self.ouvert.elapsed());
+        if !reste.is_zero() {
+            ctx.request_repaint_after(reste);
+        }
+        let mut u = enfant(ui, zone, "lecture");
+        let sortie = aire.show(&mut u, |ui| {
+            let dispo = ui.available_width();
+            let bord = (dispo * 0.08).clamp(24.0, 64.0);
+            let l = self.reg.largeur.min(dispo - 2.0 * bord);
+            let x = (dispo - l) / 2.0;
+            ui.add_space(if self.tiroir { 28.0 } else { 58.0 });
+            lecture::titre(ui, p, &self.reg, &a.titre, x, l);
+            ui.add_space(12.0);
+            let (z, _) = ui.allocate_exact_size(vec2(dispo, 20.0), Sense::hover());
+            let par = format!("{}, {}", a.source, date_longue(a.date));
+            ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, par, theme::sans(15.0), p.dim);
+            ui.add_space(28.0);
+            let attend = matches!(self.complets.get(&a.id), Some(Complet::EnCours)) || (self.extrait && a.lien.is_some() && !self.complets.contains_key(&a.id));
+            let s = if self.blocs.is_empty() && attend {
+                lecture::Sortie::default()
+            } else if self.blocs.is_empty() {
+                let g = dessin::texte(ui, "Le site ne donne que le titre. Ouvre l’original pour lire l’article.", theme::sans(16.0), p.dim, l, 4);
+                let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y), Sense::hover());
+                ui.painter().galley(z.min + vec2(x, 0.0), g, p.dim);
+                lecture::Sortie::default()
+            } else {
+                lecture::article(ui, p, &self.reg, &self.blocs, &mut self.images, reste.is_zero(), x, l)
+            };
+            let pied = self.pied(ui, p, &a, x, l);
+            ui.add_space(120.0);
+            (s, pied, attend)
+        });
+        self.hauteur = sortie.inner_rect.height();
+        self.course = (sortie.content_size.y - self.hauteur).max(0.0);
+        if self.cible.is_none() {
+            self.offset = sortie.state.offset.y;
+        } else {
+            self.cible = self.cible.map(|c| c.min(self.course));
+        }
+        let (s, pied, attend) = sortie.inner;
+        if s.decalage != 0.0 {
+            match &mut self.cible {
+                Some(c) => {
+                    *c += s.decalage;
+                    self.offset += s.decalage;
+                }
+                None => self.saut = Some((self.offset + s.decalage).max(0.0)),
+            }
+            ctx.request_repaint();
+        }
+        if s.clic.is_some() {
+            self.navigateur(&ctx, s.clic);
+        }
+        match pied {
+            Some(Pied::Charge) => self.charge_complet(&ctx, &a.id),
+            Some(g) => {
+                self.du_flux = matches!(g, Pied::DuFlux);
+                self.blocs = Self::blocs_de(&a, self.du_flux);
+                self.cible = Some(0.0);
+            }
+            None => {}
+        }
+
+        // repère des touches cachées
+        if alpha < 1.0 {
+            let c = p.dim.gamma_multiply(0.45 * (1.0 - alpha));
+            ui.painter().rect_filled(Rect::from_center_size(pos2(r.center().x, r.top() + 10.0), vec2(32.0, 4.0)), 2.0, c);
+        }
+        if alpha > 0.0 {
+            let y = r.top() - if self.tiroir { 0.0 } else { 8.0 * (1.0 - alpha) };
+            let mut u = enfant(ui, r, "touches");
+            u.set_opacity(if self.tiroir { 1.0 } else { alpha });
+            self.barre_touches(&mut u, p, Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), HAUT_TOUCHES)), &a, visible);
+            if self.tiroir {
+                let z = Rect::from_min_max(pos2(r.left(), r.top() + HAUT_TOUCHES), pos2(r.right(), zone.top()));
+                self.tiroir_confort(&mut u, p, z);
+            }
+        }
+        if self.course > 0.0 {
+            let f = (self.offset / self.course).clamp(0.0, 1.0);
+            let b = if self.seul { 0.0 } else { 13.0 };
+            let x = r.left() + b;
+            ui.painter().hline(x..=x + (r.width() - 2.0 * b) * f, r.top() + 0.5, Stroke::new(2.0_f32, p.accent));
+        }
+        // pas tant que le texte complet arrive : le bout n'est pas encore le vrai
+        if dessus && self.pousse.suit(-molette, au_bout && !attend) {
+            self.avance(1);
+            ctx.request_repaint();
+        }
+    }
+
+    fn barre_touches(&mut self, ui: &mut Ui, p: &Pal, r: Rect, a: &Article, actif: bool) {
+        const COTE: f32 = 36.0;
+        let ctx = ui.ctx().clone();
+        let rond = egui::Rounding { nw: 13.0, ne: 13.0, sw: 0.0, se: 0.0 };
+        ui.painter().rect_filled(r, rond, p.panel);
+        ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, p.line));
+        let dans = Rect::from_min_size(r.min + vec2(16.0, 7.0), vec2(r.width() - 32.0, 32.0));
+        let garde = self.abos.sauvegardes.contains(&a.id);
+        let ls = dessin::largeur(ui, "Plus tard", theme::sans(13.5)) + 33.0;
+        let lo = (dans.width() - 6.0 * COTE - ls - 7.0 * 6.0).clamp(54.0, 180.0);
+        let ouvrir = if lo < 125.0 { "Ouvrir" } else { "Ouvrir l’original" };
+        // au centre quand la fenêtre est plus large que les touches
+        let mut x = dans.center().x - (6.0 * COTE + ls + lo + 7.0 * 6.0) / 2.0;
+        let mut place = |l: f32| {
+            let z = Rect::from_min_size(pos2(x, dans.top()), vec2(l, dans.height()));
+            x += l + 6.0;
+            z
+        };
+        let ui = &*ui;
+        if dessin::touche(ui, p, place(COTE), "Article précédent", "Article précédent (K)", Signe::Haut, Ton::Normal, actif) {
+            self.avance(-1);
+        }
+        if dessin::touche(ui, p, place(COTE), "Article suivant", "Article suivant (J)", Signe::Bas, Ton::Normal, actif) {
+            self.avance(1);
+        }
+        if dessin::touche(ui, p, place(lo), "Ouvrir l’original", "Ouvrir dans le navigateur (Entrée)", Signe::Texte(ouvrir), Ton::Accent, actif) {
+            self.navigateur(&ctx, a.lien.clone());
+        }
+        if dessin::touche(ui, p, place(ls), "Lire plus tard", "Lire plus tard, ou retirer (S)", Signe::Voyant("Plus tard", garde), Ton::Normal, actif) {
+            self.sauvegarde(&ctx);
+        }
+        let non_lu = !self.abos.lus.contains_key(&a.id);
+        let bulle = if non_lu { "Marquer comme lu (U)" } else { "Remettre en non lu (U)" };
+        if dessin::touche(ui, p, place(COTE), "Non lu", bulle, Signe::Point(non_lu), Ton::Normal, actif) {
+            self.bascule_lu(&ctx);
+        }
+        if dessin::touche(ui, p, place(COTE), "Exporter", "Exporter en Markdown (E)", Signe::Exporte, Ton::Normal, actif) {
+            self.a_exporter = Some(a.id.clone());
+        }
+        let ton = if self.tiroir { Ton::Enfonce } else { Ton::Normal };
+        if dessin::touche(ui, p, place(COTE), "Confort de lecture", "Confort de lecture (A)", Signe::Texte("Aa"), ton, actif) {
+            self.tiroir = !self.tiroir;
+        }
+        let ton = if self.seul { Ton::Enfonce } else { Ton::Normal };
+        if dessin::touche(ui, p, place(COTE), "Lecture seule", "Lecture seule (F)", Signe::Cadre, ton, actif) {
+            self.seul = !self.seul;
+        }
+    }
+
+    fn tiroir_confort(&mut self, ui: &mut Ui, p: &Pal, r: Rect) {
+        ui.painter().rect_filled(r, 0.0, if self.seul { p.key } else { p.body });
+        ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, p.line));
+        let avant = self.reg.clone();
+        let mut y = r.top() + 14.0;
+        let mut rangee = |ui: &mut Ui, nom: &str, f: &mut dyn FnMut(&mut Ui)| {
+            ui.painter().text(pos2(r.left() + 18.0, y + 17.0), Align2::LEFT_CENTER, nom, theme::sans(15.0), p.ink);
+            let z = Rect::from_min_max(pos2(r.left() + 150.0, y), pos2(r.right() - 10.0, y + 34.0));
+            let mut u = ui.new_child(UiBuilder::new().id_salt(nom).max_rect(z).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            f(&mut u);
+            y += 40.0;
+        };
+        let reg = &mut self.reg;
+        rangee(ui, "Police", &mut |ui| {
+            for (v, n) in [(Police::Technique, "Technique"), (Police::Livre, "Livre"), (Police::Lisible, "Lisible")] {
+                if dessin::pilule(ui, p, n, theme::lecture(v, false, 15.0), reg.police == v).clicked() {
+                    reg.police = v;
+                }
+            }
+        });
+        rangee(ui, "Taille du texte", &mut |ui| {
+            if dessin::pilule(ui, p, "−", theme::sans(16.0), false).on_hover_text("Réduire (−)").clicked() {
+                reg.zoom(-1.0);
+            }
+            let (z, _) = ui.allocate_exact_size(vec2(54.0, 34.0), Sense::hover());
+            ui.painter().text(z.center(), Align2::CENTER_CENTER, format!("{} px", reg.taille), theme::mono(14.0), p.ink);
+            ui.add_space(6.0);
+            if dessin::pilule(ui, p, "+", theme::sans(16.0), false).on_hover_text("Agrandir (+)").clicked() {
+                reg.zoom(1.0);
+            }
+        });
+        rangee(ui, "Interligne", &mut |ui| {
+            for (v, n) in [(1.4, "Serré"), (1.6, "Normal"), (1.85, "Aéré")] {
+                if dessin::pilule(ui, p, n, theme::sans(15.0), (reg.interligne - v).abs() < 0.01).clicked() {
+                    reg.interligne = v;
+                }
+            }
+        });
+        rangee(ui, "Largeur du texte", &mut |ui| {
+            for (v, n) in [(460.0, "Étroite"), (560.0, "Normale"), (760.0, "Large")] {
+                if dessin::pilule(ui, p, n, theme::sans(15.0), reg.largeur == v).clicked() {
+                    reg.largeur = v;
+                }
+            }
+        });
+        rangee(ui, "Densité des listes", &mut |ui| {
+            for (v, n) in [(Densite::Compacte, "Compacte"), (Densite::Normale, "Normale"), (Densite::Aeree, "Aérée")] {
+                if dessin::pilule(ui, p, n, theme::sans(15.0), reg.densite == v).clicked() {
+                    reg.densite = v;
+                }
+            }
+        });
+        let t = "Rétablir les réglages d’origine";
+        let z = Rect::from_min_size(pos2(r.left() + 150.0, y), vec2(dessin::largeur(ui, t, theme::sans(14.5)), 24.0));
+        let rep = dessin::bouton(ui, z, Id::new("retablir"), t);
+        let c = if rep.hovered() { p.ink } else { p.dim };
+        let m = ui.painter().text(z.left_center(), Align2::LEFT_CENTER, t, theme::sans(14.5), c);
+        ui.painter().hline(m.x_range(), m.bottom() + 1.0, Stroke::new(1.0_f32, c));
+        dessin::contour_focus(ui, p, &rep, 4.0);
+        if rep.clicked() {
+            self.reg.retablit_lecture();
+        }
+        self.sale_reg |= self.reg != avant;
+    }
+
+    /// État d'un flux, d'après les lectures passées et son dernier article.
+    fn santes(&self) -> Vec<Sante> {
+        let t = modele::maintenant();
+        // les articles sont triés du plus récent au plus ancien
+        let mut derniers: HashMap<&str, i64> = HashMap::new();
+        for a in &self.articles {
+            derniers.entry(a.flux.as_str()).or_insert(a.date);
+        }
+        self.abos.flux.iter().map(|f| suivi::sante(self.suivis.get(&f.url), derniers.get(f.url.as_str()).copied(), t)).collect()
+    }
+
+    fn page_flux(&mut self, ui: &mut Ui, p: &Pal, r: Rect) {
+        let ctx = ui.ctx().clone();
+        let t = modele::maintenant();
+        let santes = self.santes();
+        let morts = santes.iter().filter(|s| s.mort()).count();
+        let mut comptes: HashMap<&str, (usize, i64)> = HashMap::new();
+        for a in &self.articles {
+            let c = comptes.entry(a.flux.as_str()).or_insert((0, a.date));
+            c.0 += !self.abos.lus.contains_key(&a.id) as usize;
+        }
+        enum Faire {
+            Monte(usize),
+            Descend(usize),
+            Supprime(String),
+            Reessaie(String),
+            Commence(String, String),
+            Range(String),
+            Dossier(String, bool),
+            Defait(String),
+            Renomme,
+            Abandonne,
+            Importe,
+            Exporte,
+        }
+        let mut faire = None;
+        let mut u = enfant(ui, r, "page-flux");
+        ScrollArea::vertical().id_salt("page-flux").auto_shrink(false).show(&mut u, |ui| {
+            let dispo = ui.available_width();
+            let l = (dispo - 64.0).min(860.0);
+            let x = (dispo - l) / 2.0;
+            ui.add_space(34.0);
+            let (z, _) = ui.allocate_exact_size(vec2(dispo, 36.0), Sense::hover());
+            ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, "Gérer les flux", theme::gras(29.0), p.ink);
+            let mut d = z.left() + x + l;
+            let mut action = |ui: &Ui, nom: &str, bulle: &str| {
+                let l = dessin::largeur(ui, nom, theme::sans(15.0)) + 28.0;
+                let b = Rect::from_min_size(pos2(d - l, z.center().y - 17.0), vec2(l, 34.0));
+                d -= l + 6.0;
+                dessin::pilule_dans(ui, p, b, Id::new(nom), nom, theme::sans(15.0), false, true).on_hover_text(bulle).clicked()
+            };
+            if !self.abos.flux.is_empty() && action(ui, "Exporter", "Enregistrer la liste dans un fichier OPML") {
+                faire = Some(Faire::Exporte);
+            }
+            if action(ui, "Importer", "Ajouter les flux d’un fichier OPML") {
+                faire = Some(Faire::Importe);
+            }
+            ui.add_space(18.0);
+            let (z, _) = ui.allocate_exact_size(vec2(dispo, 34.0), Sense::hover());
+            let z = Rect::from_min_size(z.min + vec2(x, 0.0), vec2(l, 34.0));
+            let mut u = ui.new_child(UiBuilder::new().id_salt("filtres").max_rect(z).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            for (v, nom, n) in [(false, "Tous", santes.len()), (true, "Morts", morts)] {
+                if dessin::pilule(&mut u, p, &format!("{nom} ({n})"), theme::sans(15.0), self.que_morts == v).clicked() {
+                    self.que_morts = v;
+                }
+            }
+            ui.add_space(14.0);
+            let note = |ui: &mut Ui, t: &str| {
+                let g = dessin::texte(ui, t, theme::sans(15.0), p.dim, l, 4);
+                let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 14.0), Sense::hover());
+                ui.painter().galley(z.min + vec2(x, 0.0), g, p.dim);
+            };
+            if self.abos.flux.is_empty() {
+                note(ui, "Aucun flux. Colle l’adresse d’un site avec « Ajouter un flux », ou importe une liste existante.");
+            } else if self.que_morts {
+                note(ui, if morts == 0 { "Aucun flux mort : tous répondent et publient encore." } else { "Ces flux ne répondent plus depuis 3 jours, n’existent plus, ou n’ont rien publié depuis 6 mois." });
+            }
+            let dossiers = self.abos.dossiers();
+            let meme = |i: usize, j: usize| self.abos.flux.get(j).is_some_and(|f| f.dossier == self.abos.flux[i].dossier);
+            for (i, (f, s)) in self.abos.flux.iter().zip(&santes).enumerate() {
+                if self.que_morts && !s.mort() {
+                    continue;
+                }
+                let dossier = f.dossier.as_ref().filter(|_| !self.que_morts);
+                if let Some(nom) = dossier.filter(|_| i == 0 || !meme(i, i - 1)) {
+                    let (z, _) = ui.allocate_exact_size(vec2(dispo, 60.0), Sense::hover());
+                    let z = Rect::from_min_size(z.min + vec2(x, 0.0), vec2(l, 60.0));
+                    ui.painter().hline(z.x_range(), z.top(), Stroke::new(1.0_f32, p.line));
+                    let y = z.center().y;
+                    let id = Id::new(("gestion-dossier", nom));
+                    if let Some((_, saisi, debut)) = self.renomme.as_mut().filter(|r| r.0 == cle_dossier(nom)) {
+                        match champ_nom(ui, p, z, id, saisi, debut) {
+                            Some(true) => faire = Some(Faire::Renomme),
+                            Some(false) => faire = Some(Faire::Abandonne),
+                            None => {}
+                        }
+                    } else {
+                        let mut d = z.right();
+                        let mut pil = |nom: &str| {
+                            let l = dessin::largeur(ui, nom, theme::sans(14.0)) + 26.0;
+                            let b = Rect::from_min_size(pos2(d - l, y - 15.0), vec2(l, 30.0));
+                            d -= l + 6.0;
+                            dessin::pilule_dans(ui, p, b, id.with(nom), nom, theme::sans(14.0), false, true)
+                        };
+                        if pil("Supprimer").on_hover_text("Ses flux restent dans la liste").clicked() {
+                            faire = Some(Faire::Defait(nom.clone()));
+                        }
+                        if pil("Renommer").clicked() {
+                            faire = Some(Faire::Commence(cle_dossier(nom), nom.clone()));
+                        }
+                        let n = dossiers.iter().position(|d| d == nom).unwrap_or(0);
+                        if dessin::fleche(ui, p, pos2(d - 15.0, y), id.with("bas"), "Descendre le dossier", false, n + 1 < dossiers.len()) {
+                            faire = Some(Faire::Dossier(nom.clone(), false));
+                        }
+                        if dessin::fleche(ui, p, pos2(d - 47.0, y), id.with("haut"), "Monter le dossier", true, n > 0) {
+                            faire = Some(Faire::Dossier(nom.clone(), true));
+                        }
+                        let g = dessin::texte(ui, nom, theme::gras(20.0), p.ink, d - 80.0 - z.left(), 1);
+                        ui.painter().galley(pos2(z.left(), y - g.size().y / 2.0), g, p.ink);
+                    }
+                }
+                let retrait = if dossier.is_some() { 22.0 } else { 0.0 };
+                let (z, _) = ui.allocate_exact_size(vec2(dispo, 64.0), Sense::hover());
+                let z = Rect::from_min_size(z.min + vec2(x + retrait, 0.0), vec2(l - retrait, 64.0));
+                ui.painter().hline(z.x_range(), z.top(), Stroke::new(1.0_f32, p.line));
+                let y = z.center().y;
+                let id = Id::new(("gestion", &f.url));
+                let attend = self.en_cours.contains(&f.url);
+                let (non_lus, dernier) = comptes.get(f.url.as_str()).map_or((0, None), |c| (c.0, Some(c.1)));
+                let etat = match s {
+                    _ if attend => "Actualisation…".to_string(),
+                    Sante::Inconnue => "Pas encore lu".into(),
+                    Sante::Actif => {
+                        let n = match non_lus {
+                            0 => "tout est lu".into(),
+                            1 => "1 non lu".into(),
+                            n => format!("{n} non lus"),
+                        };
+                        format!("Dernier article il y a {}, {n}", suivi::duree(t - dernier.unwrap_or(t)))
+                    }
+                    Sante::Panne(e) => format!("Ne répond pas. {e}"),
+                    Sante::NeRepondPlus(d, e) if t - d >= 86_400 => format!("Ne répond plus depuis {}. {e}", suivi::duree(t - d)),
+                    Sante::NeRepondPlus(_, e) => format!("N’existe plus à cette adresse. {e}"),
+                    Sante::Silencieux(Some(d)) => format!("Rien publié depuis {}", suivi::duree(t - d)),
+                    Sante::Silencieux(None) => "Ce flux est vide".into(),
+                };
+                let souci = !attend && (s.mort() || matches!(s, Sante::Panne(_)));
+
+                let edite = self.renomme.as_mut().filter(|r| r.0 == f.url);
+                if let Some((_, nom, debut)) = edite {
+                    match champ_nom(ui, p, z, id, nom, debut) {
+                        Some(true) => faire = Some(Faire::Renomme),
+                        Some(false) => faire = Some(Faire::Abandonne),
+                        None => {}
+                    }
+                    continue;
+                }
+
+                // à droite, de la fin vers le début
+                let mut d = z.right();
+                let mut pil = |ui: &Ui, nom: &str, plein: bool| {
+                    let l = dessin::largeur(ui, nom, theme::sans(14.0)) + 26.0;
+                    let b = Rect::from_min_size(pos2(d - l, y - 15.0), vec2(l, 30.0));
+                    d -= l + 6.0;
+                    dessin::pilule_dans(ui, p, b, id.with(nom), nom, theme::sans(14.0), plein, true).clicked()
+                };
+                if pil(ui, "Supprimer", false) {
+                    faire = Some(Faire::Supprime(f.url.clone()));
+                }
+                if !self.que_morts && pil(ui, "Ranger", false) {
+                    faire = Some(Faire::Range(f.url.clone()));
+                }
+                if pil(ui, "Renommer", false) {
+                    faire = Some(Faire::Commence(f.url.clone(), f.titre.clone()));
+                }
+                if souci && !matches!(s, Sante::Silencieux(_)) && pil(ui, "Réessayer", false) {
+                    faire = Some(Faire::Reessaie(f.url.clone()));
+                }
+                if !self.que_morts {
+                    if dessin::fleche(ui, p, pos2(d - 15.0, y), id.with("bas"), "Descendre", false, meme(i, i + 1)) {
+                        faire = Some(Faire::Descend(i));
+                    }
+                    if dessin::fleche(ui, p, pos2(d - 47.0, y), id.with("haut"), "Monter", true, i > 0 && meme(i, i - 1)) {
+                        faire = Some(Faire::Monte(i));
+                    }
+                    d -= 70.0;
+                }
+                let lt = d - z.left() - 10.0;
+                let c = if souci { p.accent_texte } else { p.dim };
+                let g1 = dessin::texte(ui, &f.titre, theme::gras(16.0), p.ink, lt, 1);
+                let g2 = dessin::texte(ui, &etat, theme::sans(13.5), c, lt, 1);
+                ui.painter().galley(pos2(z.left(), y - 21.0), g1, p.ink);
+                ui.painter().galley(pos2(z.left(), y + 2.0), g2, c);
+                let zt = Rect::from_min_max(pos2(z.left(), z.top() + 4.0), pos2(d - 10.0, z.bottom() - 4.0));
+                ui.interact(zt, id.with("texte"), Sense::hover()).on_hover_text(if souci { format!("{etat}\n{}", f.url) } else { f.url.clone() });
+            }
+            ui.add_space(40.0);
+        });
+        match faire {
+            Some(Faire::Monte(i)) => self.abos.flux.swap(i, i - 1),
+            Some(Faire::Descend(i)) => self.abos.flux.swap(i, i + 1),
+            Some(Faire::Supprime(u)) => self.supprime(&ctx, &u),
+            Some(Faire::Reessaie(u)) => self.telecharge(&ctx, [u].into()),
+            Some(Faire::Range(url)) => {
+                self.rangement = Some(Rangement { url, saisie: String::new(), debut: true });
+                return;
+            }
+            Some(Faire::Dossier(d, haut)) => self.abos.deplace_dossier(&d, haut),
+            Some(Faire::Defait(d)) => self.defait_dossier(&ctx, &d),
+            Some(Faire::Commence(u, n)) => self.renomme = Some((u, n, true)),
+            Some(Faire::Abandonne) => self.renomme = None,
+            Some(Faire::Importe) => return self.choisit_import(&ctx),
+            Some(Faire::Exporte) => return self.choisit_export(&ctx),
+            Some(Faire::Renomme) => {
+                let Some((u, n, _)) = self.renomme.take() else { return };
+                let n = n.trim();
+                if n.is_empty() {
+                    return;
+                }
+                if let Some(d) = u.strip_prefix("dossier:") {
+                    return self.renomme_dossier(d, n);
+                }
+                if let Some(f) = self.abos.flux.iter_mut().find(|f| f.url == u) {
+                    f.titre = n.into();
+                }
+                self.articles.iter_mut().filter(|a| a.flux == u).for_each(|a| a.source = n.into());
+                self.sale_articles = true;
+            }
+            None => return,
+        }
+        self.sale_abos = true;
+    }
+
+    fn page_reglages(&mut self, ui: &mut Ui, p: &Pal, r: Rect) {
+        let avant = self.reg.clone();
+        let dossier = self.dossier_copies();
+        let liste = self.copies.get_or_insert_with(|| copies::liste(&dossier)).clone();
+        let mut geste = None;
+        let etat = self.etat_synchro();
+        let (en_cours, rate) = (self.lien.en_cours, self.lien.erreur.is_some());
+        let mut u = enfant(ui, r, "page-reglages");
+        ScrollArea::vertical().id_salt("page-reglages").auto_shrink(false).show(&mut u, |ui| {
+            let dispo = ui.available_width();
+            let l = (dispo - 64.0).min(640.0);
+            let x = (dispo - l) / 2.0;
+            ui.add_space(34.0);
+            let (z, _) = ui.allocate_exact_size(vec2(dispo, 36.0), Sense::hover());
+            ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, "Réglages", theme::gras(29.0), p.ink);
+            ui.add_space(22.0);
+            let rangee = |ui: &mut Ui, nom: &str, f: &mut dyn FnMut(&mut Ui)| {
+                let (z, _) = ui.allocate_exact_size(vec2(dispo, 64.0), Sense::hover());
+                let z = Rect::from_min_size(z.min + vec2(x, 0.0), vec2(l, 64.0));
+                ui.painter().hline(z.x_range(), z.top(), Stroke::new(1.0_f32, p.line));
+                ui.painter().text(z.left_center(), Align2::LEFT_CENTER, nom, theme::sans(15.5), p.ink);
+                let d = Rect::from_min_max(pos2(z.left() + 170.0, z.top()), z.max);
+                let mut u = ui.new_child(UiBuilder::new().id_salt(nom).max_rect(d).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                f(&mut u);
+            };
+            let reg = &mut self.reg;
+            rangee(ui, "Thème", &mut |ui| {
+                for (v, n) in [(Theme::Sombre, "Sombre corail"), (Theme::Te, "TE clair")] {
+                    if dessin::pilule(ui, p, n, theme::sans(15.0), reg.theme == v).clicked() {
+                        reg.theme = v;
+                    }
+                }
+            });
+            rangee(ui, "Actualiser toutes les", &mut |ui| {
+                for (v, n) in [(15, "15 min"), (30, "30 min"), (60, "1 h")] {
+                    if dessin::pilule(ui, p, n, theme::sans(15.0), reg.minutes == v).clicked() {
+                        reg.minutes = v;
+                    }
+                }
+            });
+            let relie = reg.synchro.as_ref().map(|c| c.service());
+            rangee(ui, "Synchronisation", &mut |ui| {
+                let Some(service) = relie else {
+                    for s in Service::TOUS {
+                        if dessin::pilule(ui, p, s.nom(), theme::sans(15.0), false).clicked() {
+                            geste = Some(Geste::Relier(s));
+                        }
+                    }
+                    return;
+                };
+                if dessin::pilule(ui, p, "Synchroniser", theme::sans(15.0), false).clicked() && !en_cours {
+                    geste = Some(Geste::Synchroniser);
+                }
+                if rate && dessin::pilule(ui, p, "Reconnecter", theme::sans(15.0), false).clicked() {
+                    geste = Some(Geste::Relier(service));
+                }
+                if dessin::pilule(ui, p, "Déconnecter", theme::sans(15.0), false).clicked() {
+                    geste = Some(Geste::Delier);
+                }
+            });
+            let g = dessin::texte(ui, &etat, theme::sans(13.5), p.dim, l - 170.0, 3);
+            let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 14.0), Sense::hover());
+            ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
+            rangee(ui, "Images des articles", &mut |ui| {
+                for (v, n) in [(true, "Affichées"), (false, "Masquées")] {
+                    if dessin::pilule(ui, p, n, theme::sans(15.0), reg.images == v).clicked() {
+                        reg.images = v;
+                    }
+                }
+            });
+            rangee(ui, "Vignettes des listes", &mut |ui| {
+                for (v, n) in [(true, "Affichées"), (false, "Masquées")] {
+                    if dessin::pilule(ui, p, n, theme::sans(15.0), reg.vignettes == v).clicked() {
+                        reg.vignettes = v;
+                    }
+                }
+            });
+            rangee(ui, "Articles lus", &mut |ui| {
+                for (v, n) in [(false, "Masqués"), (true, "Affichés")] {
+                    if dessin::pilule(ui, p, n, theme::sans(15.0), reg.montre_lus == v).clicked() {
+                        reg.montre_lus = v;
+                    }
+                }
+            });
+            let notes = reg.notes.clone();
+            rangee(ui, "Articles exportés", &mut |ui| {
+                let mot = if notes.is_some() { "Changer de dossier" } else { "Choisir un dossier" };
+                if dessin::pilule(ui, p, mot, theme::sans(15.0), false).clicked() {
+                    geste = Some(Geste::Notes);
+                }
+            });
+            let t = notes.map_or("Le dossier sera demandé au premier export. Par exemple, un dossier de ton coffre Obsidian.".into(), |d| format!("Notes Markdown rangées dans {}", d.display()));
+            let g = dessin::texte(ui, &t, theme::sans(13.5), p.dim, l - 170.0, 3);
+            let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 14.0), Sense::hover());
+            ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
+            let choisi = reg.copies.is_some();
+            rangee(ui, "Copies de sécurité", &mut |ui| {
+                if dessin::pilule(ui, p, "Copier maintenant", theme::sans(15.0), false).clicked() {
+                    geste = Some(Geste::Copier);
+                }
+                if dessin::pilule(ui, p, "Changer de dossier", theme::sans(15.0), false).clicked() {
+                    geste = Some(Geste::Choisir);
+                }
+                if choisi && dessin::pilule(ui, p, "Par défaut", theme::sans(15.0), false).clicked() {
+                    geste = Some(Geste::ParDefaut);
+                }
+            });
+            let t = format!("Une copie par jour, les 10 dernières sont gardées dans {}", dossier.display());
+            let g = dessin::texte(ui, &t, theme::sans(13.5), p.dim, l - 170.0, 3);
+            let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 8.0), Sense::hover());
+            ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
+            let ici = copies::machine();
+            for c in liste.iter().take(5) {
+                let (z, _) = ui.allocate_exact_size(vec2(dispo, 42.0), Sense::hover());
+                let z = Rect::from_min_size(z.min + vec2(x + 170.0, 0.0), vec2(l - 170.0, 42.0));
+                let confirme = self.a_confirmer.as_ref() == Some(&c.chemin);
+                let mot = if confirme { "Confirmer" } else { "Restaurer" };
+                let lb = dessin::largeur(ui, mot, theme::sans(14.0)) + 26.0;
+                let b = Rect::from_min_size(pos2(z.right() - lb, z.center().y - 15.0), vec2(lb, 30.0));
+                let mut d = format!("{} flux, {} à lire plus tard", c.flux, c.sauvegardes);
+                if c.machine != ici {
+                    d = format!("{}, {d}", c.machine);
+                }
+                let lt = z.width() - lb - 10.0;
+                let g1 = dessin::texte(ui, &date_longue(c.date), theme::sans(15.0), p.ink, lt, 1);
+                let g2 = dessin::texte(ui, &d, theme::sans(13.0), p.dim, lt, 1);
+                ui.painter().galley(pos2(z.left(), z.top() + 3.0), g1, p.ink);
+                ui.painter().galley(pos2(z.left(), z.top() + 22.0), g2, p.dim);
+                if dessin::pilule_dans(ui, p, b, Id::new(("copie", &c.chemin)), mot, theme::sans(14.0), confirme, true).clicked() {
+                    geste = Some(if confirme { Geste::Restaurer(c.chemin.clone()) } else { Geste::Demander(c.chemin.clone()) });
+                }
+            }
+            ui.add_space(34.0);
+            let (z, _) = ui.allocate_exact_size(vec2(dispo, 26.0), Sense::hover());
+            ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, "Raccourcis", theme::gras(20.0), p.ink);
+            ui.add_space(10.0);
+            for (t, n) in [
+                ("J  K", "Article suivant, précédent"),
+                ("Espace", "Descendre, puis article suivant"),
+                ("Maj + Espace", "Remonter"),
+                ("Entrée", "Ouvrir dans le navigateur"),
+                ("S", "Lire plus tard, ou retirer"),
+                ("U", "Remettre en non lu, ou en lu"),
+                ("E", "Exporter en Markdown"),
+                ("F", "Lecture seule"),
+                ("A", "Confort de lecture"),
+                ("+  −", "Agrandir, réduire le texte"),
+                ("R", "Actualiser les flux"),
+                ("Échap", "Fermer, revenir"),
+            ] {
+                let (z, _) = ui.allocate_exact_size(vec2(dispo, 30.0), Sense::hover());
+                let g = z.left_center() + vec2(x, 0.0);
+                ui.painter().text(g, Align2::LEFT_CENTER, t, theme::mono(14.0), p.accent_texte);
+                ui.painter().text(g + vec2(170.0, 0.0), Align2::LEFT_CENTER, n, theme::sans(15.5), p.ink);
+            }
+            ui.add_space(40.0);
+        });
+        if self.reg != avant {
+            self.sale_reg = true;
+            if self.reg.minutes != avant.minutes {
+                self.prochaine = Instant::now() + Duration::from_secs(self.reg.minutes as u64 * 60);
+            }
+            if self.reg.montre_lus != avant.montre_lus {
+                self.range_lus();
+            }
+            theme::applique(ui.ctx(), &theme::palette(self.reg.theme));
+        }
+        if let Some(g) = geste {
+            self.geste(&ui.ctx().clone(), g);
+        }
+    }
+
+    fn fenetre_rangement(&mut self, ctx: &Context, p: &Pal, ecran: Rect) {
+        let Some(a) = &mut self.rangement else { return };
+        let Some(f) = self.abos.flux.iter().find(|f| f.url == a.url) else {
+            self.rangement = None;
+            return;
+        };
+        let mut choix = vec![(None, "Sans dossier".to_string())];
+        choix.extend(self.abos.dossiers().into_iter().map(|d| (Some(d.clone()), d)));
+        let (mut vers, mut ferme) = (None, false);
+        egui::Area::new(Id::new("voile")).order(egui::Order::Middle).fixed_pos(Pos2::ZERO).show(ctx, |ui| {
+            let rep = ui.allocate_rect(ecran, Sense::click());
+            ui.painter().rect_filled(ecran, 0.0, Color32::from_black_alpha(160));
+            ferme |= rep.clicked();
+        });
+        // place des pilules, rangées à la ligne
+        let larg = 392.0;
+        let mut places = vec![];
+        let (mut x, mut y) = (0.0, 0.0);
+        for (_, nom) in &choix {
+            let l = (ctx.fonts(|t| t.layout_no_wrap(nom.clone(), theme::sans(15.0), p.ink)).size().x + 28.0).min(larg);
+            if x > 0.0 && x + l > larg {
+                (x, y) = (0.0, y + 40.0);
+            }
+            places.push(Rect::from_min_size(pos2(x, y), vec2(l, 34.0)));
+            x += l + 6.0;
+        }
+        let total = y + 34.0;
+        let vu = total.min(234.0);
+        let r = Rect::from_center_size(ecran.center(), vec2(440.0, 200.0 + vu));
+        egui::Area::new(Id::new("rangement")).order(egui::Order::Foreground).fixed_pos(r.min).show(ctx, |ui| {
+            ui.allocate_rect(r, Sense::click());
+            ui.painter().rect(r, 14.0, p.panel, Stroke::new(1.0_f32, p.line));
+            let g = dessin::texte(ui, &format!("Ranger {}", f.titre), theme::gras(21.0), p.ink, larg, 1);
+            ui.painter().galley(pos2(r.left() + 24.0, r.top() + 36.0 - g.size().y / 2.0), g, p.ink);
+            let z = Rect::from_min_size(r.min + vec2(24.0, 62.0), vec2(larg + 10.0, vu));
+            let mut u = ui.new_child(UiBuilder::new().id_salt("dossiers").max_rect(z));
+            ScrollArea::vertical().id_salt("dossiers").auto_shrink(false).show(&mut u, |ui| {
+                let (zone, _) = ui.allocate_exact_size(vec2(larg, total), Sense::hover());
+                for ((d, nom), b) in choix.iter().zip(&places) {
+                    let b = b.translate(zone.min.to_vec2());
+                    if dessin::pilule_dans(ui, p, b, Id::new(("vers", d)), nom, theme::sans(15.0), f.dossier == *d, true).clicked() {
+                        vers = Some(d.clone());
+                    }
+                }
+            });
+            let y = z.bottom() + 16.0;
+            let c = Rect::from_min_size(pos2(r.left() + 24.0, y), vec2(larg - 88.0, 40.0));
+            ui.painter().rect(c, 8.0, p.body, Stroke::new(1.0_f32, p.line));
+            let champ = egui::TextEdit::singleline(&mut a.saisie)
+                .id(Id::new("nouveau-dossier"))
+                .hint_text(egui::RichText::new("Nouveau dossier").color(p.dim))
+                .font(theme::sans(16.0))
+                .text_color(p.ink)
+                .char_limit(40)
+                .frame(false);
+            let rep = ui.put(c.shrink2(vec2(12.0, 9.0)), champ);
+            if std::mem::take(&mut a.debut) {
+                rep.request_focus();
+            }
+            let mut cree = rep.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            let z = Rect::from_min_size(pos2(c.right() + 8.0, y + 2.0), vec2(80.0, 36.0));
+            let nom = self.abos.nom_dossier(&a.saisie);
+            let b = dessin::bouton(ui, z, Id::new("cree-dossier"), "Créer");
+            ui.painter().rect_filled(z, 18.0, if nom.is_some() { p.accent } else { p.accent.gamma_multiply(0.5) });
+            ui.painter().text(z.center(), Align2::CENTER_CENTER, "Créer", theme::sans(15.0), p.sur_accent);
+            dessin::contour_focus(ui, p, &b, 19.0);
+            cree |= b.clicked();
+            if cree && nom.is_some() {
+                vers = Some(nom);
+            }
+            let z = Rect::from_min_size(pos2(r.right() - 24.0 - 92.0, r.bottom() - 58.0), vec2(92.0, 36.0));
+            ferme |= dessin::pilule_dans(ui, p, z, Id::new("rangement-non"), "Annuler", theme::sans(15.0), false, true).clicked();
+        });
+        if let Some(d) = vers {
+            let url = a.url.clone();
+            self.rangement = None;
+            self.met_en_dossier(&url, d);
+        } else if ferme {
+            self.rangement = None;
+        }
+    }
+
+    fn fenetre_ajout(&mut self, ctx: &Context, p: &Pal, ecran: Rect) {
+        let Some(a) = self.ajout.as_mut().filter(|a| a.trouves.is_none()) else { return };
+        let (note, couleur) = match (&a.erreur, a.cherche) {
+            (Some(e), _) => (e.clone(), p.accent_texte),
+            (_, true) => ("Recherche des flux du site…".into(), p.ink),
+            _ => ("Pas besoin de l’adresse du flux : DotReader le cherche sur le site.".into(), p.dim),
+        };
+        let champs = vec![("Adresse du site, par exemple linuxfr.org", &mut a.saisie, false)];
+        let f = Fenetre { cle: "ajout", titre: "Ajouter un flux", champs, case: None, bouton: "Ajouter", note: &note, couleur, actif: !a.cherche };
+        let r = demande(ctx, p, ecran, f, &mut a.debut);
+        if r.change {
+            a.erreur = None;
+        }
+        if r.annule || r.dehors {
+            self.ajout = None;
+        } else if r.valide {
+            self.cherche(ctx);
+            // garder la main dans le champ si l'adresse est refusée
+            if let Some(a) = &mut self.ajout {
+                a.debut = !a.cherche;
+            }
+        }
+    }
+}
+
+/// Une petite fenêtre de saisie.
+struct Fenetre<'a> {
+    cle: &'a str,
+    titre: &'a str,
+    /// Indice, texte saisi, et vrai s'il doit rester masqué.
+    champs: Vec<(&'a str, &'a mut String, bool)>,
+    case: Option<(&'a str, &'a mut bool)>,
+    bouton: &'a str,
+    note: &'a str,
+    couleur: Color32,
+    /// Faux pendant un travail : les champs et le bouton sont en attente.
+    actif: bool,
+}
+
+#[derive(Default)]
+struct Reponse {
+    change: bool,
+    valide: bool,
+    annule: bool,
+    /// Clic à côté de la fenêtre.
+    dehors: bool,
+}
+
+/// `debut` : donne la main au premier champ vide.
+fn demande(ctx: &Context, p: &Pal, ecran: Rect, f: Fenetre, debut: &mut bool) -> Reponse {
+    let mut s = Reponse::default();
+    egui::Area::new(Id::new((f.cle, "voile"))).order(egui::Order::Middle).fixed_pos(Pos2::ZERO).show(ctx, |ui| {
+        let rep = ui.allocate_rect(ecran, Sense::click());
+        ui.painter().rect_filled(ecran, 0.0, Color32::from_black_alpha(160));
+        s.dehors = rep.clicked();
+    });
+    let h = 168.0 + f.champs.len() as f32 * 50.0 + if f.case.is_some() { 36.0 } else { 0.0 };
+    let r = Rect::from_center_size(ecran.center(), vec2(440.0, h));
+    egui::Area::new(Id::new(f.cle)).order(egui::Order::Foreground).fixed_pos(r.min).show(ctx, |ui| {
+        ui.allocate_rect(r, Sense::click());
+        ui.painter().rect(r, 14.0, p.panel, Stroke::new(1.0_f32, p.line));
+        ui.painter().text(r.min + vec2(24.0, 36.0), Align2::LEFT_CENTER, f.titre, theme::gras(21.0), p.ink);
+        let mut y = r.top() + 62.0;
+        let dernier = f.champs.len().saturating_sub(1);
+        for (i, (indice, saisie, masque)) in f.champs.into_iter().enumerate() {
+            let z = Rect::from_min_size(pos2(r.left() + 24.0, y), vec2(392.0, 40.0));
+            ui.painter().rect(z, 8.0, p.body, Stroke::new(1.0_f32, p.line));
+            let main = *debut && (saisie.is_empty() || i == dernier);
+            let champ = egui::TextEdit::singleline(saisie)
+                .id(Id::new((f.cle, "champ", i)))
+                .hint_text(egui::RichText::new(indice).color(p.dim))
+                .font(theme::sans(16.0))
+                .password(masque)
+                .frame(false)
+                .interactive(f.actif);
+            let rep = ui.put(z.shrink2(vec2(12.0, 9.0)), champ);
+            if main {
+                rep.request_focus();
+                *debut = false;
+            }
+            s.change |= rep.changed();
+            s.valide |= rep.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            y += 50.0;
+        }
+        if let Some((nom, coche)) = f.case {
+            let z = Rect::from_min_size(pos2(r.left() + 24.0, y), vec2(392.0, 28.0));
+            let rep = dessin::bouton(ui, z, Id::new((f.cle, "case")), nom);
+            dessin::coche(ui, p, pos2(z.left() + 9.0, z.center().y), *coche);
+            ui.painter().text(pos2(z.left() + 28.0, z.center().y), Align2::LEFT_CENTER, nom, theme::sans(15.0), p.ink);
+            dessin::contour_focus(ui, p, &rep, 6.0);
+            if rep.clicked() && f.actif {
+                *coche = !*coche;
+                s.change = true;
+            }
+            y += 36.0;
+        }
+        let g = dessin::texte(ui, f.note, theme::sans(15.0), f.couleur, 392.0, 2);
+        ui.painter().galley(pos2(r.left() + 24.0, y), g, f.couleur);
+        let l = dessin::largeur(ui, f.bouton, theme::sans(15.0)) + 36.0;
+        let z = Rect::from_min_size(pos2(r.right() - 24.0 - l, r.bottom() - 58.0), vec2(l, 36.0));
+        let non = Rect::from_min_size(pos2(z.left() - 100.0, z.top()), vec2(92.0, 36.0));
+        s.annule = dessin::pilule_dans(ui, p, non, Id::new((f.cle, "non")), "Annuler", theme::sans(15.0), false, true).clicked();
+        let rep = dessin::bouton(ui, z, Id::new((f.cle, "oui")), f.bouton);
+        ui.painter().rect_filled(z, 18.0, if f.actif { p.accent } else { p.accent.gamma_multiply(0.5) });
+        ui.painter().text(z.center(), Align2::CENTER_CENTER, f.bouton, theme::sans(15.0), p.sur_accent);
+        dessin::contour_focus(ui, p, &rep, 19.0);
+        s.valide |= rep.clicked();
+    });
+    s.valide &= f.actif;
+    s
+}
+
+impl eframe::App for App {
+    #[cfg(debug_assertions)]
+    fn raw_input_hook(&mut self, ctx: &Context, raw: &mut egui::RawInput) {
+        if let Some(e) = &mut self.essai {
+            e.joue(ctx, raw);
+        }
+    }
+
+    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        self.recoit(ctx);
+        self.images.recoit(ctx);
+        self.vignettes.recoit(ctx);
+        if Instant::now() >= self.prochaine {
+            self.actualise(ctx);
+        }
+        // les âges affichés et l'actualisation automatique avancent même sans geste
+        ctx.request_repaint_after(Duration::from_secs(30));
+        self.clavier(ctx);
+        self.suit_synchro(ctx);
+        self.regroupe();
+        self.exporte(ctx);
+        self.complete_si_besoin(ctx);
+
+        let p = theme::palette(self.reg.theme);
+        egui::CentralPanel::default().frame(egui::Frame::none().fill(p.body)).show(ctx, |ui| {
+            let r = ui.max_rect();
+            let au_bord = self.bords(ctx, r);
+            self.barre(ui, &p, Rect::from_min_size(r.min, vec2(r.width(), 46.0)), au_bord);
+            let z = Rect::from_min_max(r.min + vec2(20.0, 50.0), r.max - vec2(20.0, 20.0));
+            if self.seul && self.page == Page::Lecture && self.courant().is_some() {
+                self.panneau_lecture(ui, &p, z);
+            } else {
+                let l1 = (r.width() * 0.17).clamp(190.0, 232.0);
+                let l2 = (r.width() * 0.30).clamp(280.0, 440.0);
+                let col = |x: f32, l: f32| Rect::from_min_size(pos2(x, z.top()), vec2(l, z.height()));
+                self.colonne_flux(ui, &p, col(z.left(), l1));
+                // ces pages prennent aussi la place de la liste, les réglages seulement s'ils sont à l'étroit
+                let x = if self.page == Page::Flux || (self.page == Page::Reglages && r.width() < 1240.0) {
+                    z.left() + l1 + 14.0
+                } else {
+                    self.colonne_articles(ui, &p, col(z.left() + l1 + 14.0, l2));
+                    z.left() + l1 + l2 + 28.0
+                };
+                let seul = std::mem::take(&mut self.seul);
+                self.panneau_lecture(ui, &p, col(x, z.right() - x));
+                self.seul |= seul;
+            }
+        });
+        self.fenetre_ajout(ctx, &p, ctx.screen_rect());
+        self.fenetre_trouves(ctx, &p, ctx.screen_rect());
+        self.fenetre_connexion(ctx, &p, ctx.screen_rect());
+        self.fenetre_rangement(ctx, &p, ctx.screen_rect());
+        self.regroupe();
+
+        let (taille, normale) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.inner_rect.map(|r| r.size()), !v.maximized.unwrap_or(false) && !v.minimized.unwrap_or(false))
+        });
+        if let Some(t) = taille.filter(|t| normale && t.x >= 1000.0 && t.y >= 600.0) {
+            if (t - egui::Vec2::from(self.reg.fenetre)).length() > 1.0 {
+                self.reg.fenetre = t.into();
+                self.sale_reg = true;
+            }
+        }
+        self.enregistre(ctx, false);
+        // le dernier envoi ne doit pas laisser une fenêtre figée à l'écran
+        if ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        }
+    }
+
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.enregistre(&Context::default(), true);
+        self.synchro_de_fin();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn articles_depasses() {
+        let bas = [(0, 50.0), (1, 100.0), (2, 150.0), (3, 900.0)];
+        assert_eq!(depasses(&bas, 60.0, 120.0, 500.0), [1]);
+        // en remontant ou sans bouger, rien ne change
+        assert!(depasses(&bas, 120.0, 60.0, 500.0).is_empty());
+        assert!(depasses(&bas, 500.0, 500.0, 500.0).is_empty());
+        // au bout de la liste, les derniers ne peuvent pas sortir de l'écran
+        assert_eq!(depasses(&bas, 120.0, 500.0, 500.0), [2, 3]);
+    }
+
+    #[test]
+    fn pousse_au_bout() {
+        let mut p = Pousse::default();
+        let mut geste = |pause: usize, bas: f32, au_bout: bool| {
+            (0..pause).for_each(|_| p.avance(0.016));
+            p.suit(bas, au_bout)
+        };
+        // un geste qui arrive au bout en cours de route s'y arrête, même s'il continue
+        assert!(!geste(20, 50.0, false));
+        assert!(!geste(5, 50.0, true));
+        assert!(!geste(5, 50.0, true));
+        // rien tant qu'on ne bouge pas, puis le geste suivant passe, une seule fois
+        assert!(!geste(40, 0.0, true));
+        assert!(geste(0, 50.0, true));
+        assert!(!geste(5, 50.0, true));
+        // remonter, ou frôler la molette, ne fait rien
+        assert!(!geste(40, -50.0, true));
+        assert!(!geste(40, 10.0, true));
+        // une seule image très lente n'est pas une pause
+        assert!(!geste(40, 50.0, false));
+        p.avance(3.0);
+        assert!(!p.suit(50.0, true));
+    }
+
+    #[test]
+    fn ages() {
+        assert_eq!(age(100, 90), "1 min");
+        assert_eq!(age(0, 59 * 60), "59 min");
+        assert_eq!(age(0, 23 * 3600), "23 h");
+        assert_eq!(age(0, 3 * 86_400 + 5), "3 j");
+    }
+}

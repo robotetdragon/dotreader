@@ -1,0 +1,34 @@
+---
+title: Avancement
+date: 2026-12-20
+tags: [dotreader, suivi]
+icon: LiListChecks
+---
+
+# Avancement
+
+- [x] Dossier et coffre
+- [x] Maquette interactive
+- [x] Maquette validée
+- [x] 1. Interface et lecture des flux en local (vérifiée sous Windows, pas encore sous Fedora)
+- [x] Ajout : copies de sécurité automatiques et restauration
+- [x] Ajout : « À lire plus tard » depuis la liste
+- [x] 2. Lecture intégrée : texte complet et images
+- [x] Ajout : dossiers de flux
+- [x] Ajout : vignettes dans les listes, AVIF, SVG et images animées
+- [x] Ajout : gestionnaire de flux et flux morts
+- [x] 3. Import et export OPML
+- [x] 4. Sauvegarde et export Markdown
+- [x] 5. Synchro WebDAV (Nextcloud simulé, à vérifier avec un vrai compte)
+- [x] Ajout : synchro par FTP et Google Drive (serveurs simulés)
+- [x] Ajout : recherche de tous les flux d'un site
+- [x] Ajout : les articles passent en lu quand on fait défiler la liste
+- [x] Ajout : au bout d'un article, la molette passe au suivant
+- [x] Ajout : articles lus masqués dans la liste
+- [x] Ajout : remettre en non lu, annuler un long défilement
+- [x] Ajout : encarts publicitaires retirés des articles
+- [x] Ajout : installateur Windows (construit, pas encore installé pour de vrai)
+- [ ] 6. GitHub Action et Releases : prêt pour Windows, reste à créer le dépôt et la clé ([marche à suivre](publication.md)). Linux plus tard
+- [ ] 7. Mise à jour en un clic
+
+Related: [Cahier des charges](cahier-des-charges.md), [Décisions](decisions.md)

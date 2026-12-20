@@ -1,0 +1,119 @@
+# À chaque envoi : essais et fabrication sous Windows.
+# Sur une étiquette v1.2.3 : en plus, signature et publication de la version.
+name: Fabrique
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fabrique:
+    name: Windows
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: L'étiquette et Cargo.toml donnent la même version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::L'étiquette est $GITHUB_REF_NAME, mais Cargo.toml dit $version"
+            exit 1
+          fi
+
+      # même chaîne que sur la machine de développement
+      - name: Rust
+        run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal && rustup default stable-x86_64-pc-windows-gnu
+
+      - name: Essais
+        run: cargo test --locked
+
+      - name: Fabrication
+        run: cargo build --release --locked
+        env:
+          # facultatif : sans elles, chacun choisit sa clé Google dans les réglages
+          DOTREADER_GOOGLE_ID: ${{ github.ref_type == 'tag' && secrets.DOTREADER_GOOGLE_ID || '' }}
+          DOTREADER_GOOGLE_SECRET: ${{ github.ref_type == 'tag' && secrets.DOTREADER_GOOGLE_SECRET || '' }}
+
+      - name: Archive
+        run: |
+          mkdir -p paquet/licences-polices
+          cp LICENSE paquet/LICENSE.txt
+          cp polices/OFL-*.txt paquet/licences-polices/
+          cp target/release/dotreader.exe paquet/DotReader.exe
+          cd paquet
+          7z a -tzip ../dotreader-windows.zip .
+
+      - name: Installateur
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          packaging\build-msi.ps1 -Sortie dotreader-windows.msi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: |
+            dotreader-windows.msi
+            dotreader-windows.zip
+          if-no-files-found: error
+
+  publie:
+    name: Signature et publication
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: fabrique
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: fichiers
+          merge-multiple: true
+
+      - name: Signature
+        env:
+          CLE: ${{ secrets.MINISIGN_CLE }}
+        run: |
+          if [ -z "$CLE" ] || [ ! -f dotreader.pub ]; then
+            echo "::error::Clé de signature absente : voir docs/publication.md"
+            exit 1
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          # minisign 0.11 : la clé doit être de type Ed25519 et sans chiffrement (rsign generate -E --unencrypted)
+          umask 077
+          printf '%s\n' "$CLE" | tr -d '\r' > "$RUNNER_TEMP/cle"
+          trap 'rm -f "$RUNNER_TEMP/cle"' EXIT
+          cd fichiers
+          # la version est signée aussi : un ancien fichier ne peut pas passer pour une nouvelle
+          for f in dotreader-windows.msi dotreader-windows.zip; do
+            minisign -S -s "$RUNNER_TEMP/cle" -m "$f" -t "$f $GITHUB_REF_NAME"
+            minisign -V -p ../dotreader.pub -m "$f"
+          done
+
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" fichiers/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "DotReader ${GITHUB_REF_NAME#v}"

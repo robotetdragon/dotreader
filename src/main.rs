@@ -1,0 +1,41 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod complet;
+mod copies;
+mod dessin;
+#[cfg(debug_assertions)]
+mod essai;
+mod formats;
+mod fusion;
+mod icone;
+mod images;
+mod lecture;
+mod modele;
+mod note;
+mod opml;
+mod recherche;
+mod reseau;
+mod suivi;
+mod synchro;
+mod systeme;
+mod texte;
+mod theme;
+
+fn main() -> eframe::Result<()> {
+    let coffre = modele::Coffre::ouvre();
+    let reg = coffre.reglages();
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("DotReader")
+            .with_app_id("dotreader")
+            .with_icon(systeme::icone())
+            .with_inner_size(reg.fenetre)
+            .with_min_inner_size([1000.0, 600.0])
+            .with_decorations(false)
+            .with_resizable(true),
+        centered: true,
+        ..Default::default()
+    };
+    eframe::run_native("DotReader", options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, coffre, reg)))))
+}

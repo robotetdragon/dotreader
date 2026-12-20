@@ -1,0 +1,75 @@
+---
+title: Interface
+date: 2026-12-20
+tags: [dotreader, ui, design]
+icon: LiPalette
+sources: [src/app.rs, src/theme.rs, src/dessin.rs]
+---
+
+# Interface
+
+Validée sur la [maquette interactive](maquette.html), puis écrite en Rust à l'étape 1. La mise à jour arrivera avec son étape.
+
+## Disposition
+
+- **Barre de titre** : nom de l'appli, heure de la dernière actualisation (un clic actualise), et plus tard un point d'accent quand une mise à jour existe. Le message et le bouton **Mettre à jour** apparaissent au survol de la barre.
+- **Flux** à gauche, avec le compteur de non lus. « Tous les flux » et « À lire plus tard » sont en tête.
+- **Articles** au centre, du plus récent au plus ancien. La première image de l'article s'affiche à droite du titre. Un point d'accent marque les non lus. Un article qui sort par le haut quand on fait défiler la liste passe en lu, et les derniers aussi une fois arrivé au bout. Dans « À lire plus tard », seul un article ouvert passe en lu.
+  Les articles lus sont masqués. Ceux qu'on vient de lire restent en place, grisés, et partent quand on clique dans la colonne des flux, qu'on actualise ou qu'on relance l'appli : la liste ne bouge pas sous la souris. « À lire plus tard » montre toujours tout. Un réglage permet d'afficher tous les articles lus.
+  Un défilement qui marque 10 articles ou plus propose « Annuler » pendant 7 secondes. Un article remis en non lu à la main n'est plus repris par le défilement jusqu'à la fermeture de l'appli. Au survol, un marque-page garde l'article pour plus tard sans l'ouvrir ; il reste visible sur les articles gardés.
+- **Lecture** à droite, sur toute la hauteur, sans aucune commande visible par défaut.
+
+Un flux se supprime seulement dans « Gérer les flux », pour éviter un clic malheureux. Les réglages s'ouvrent à la place de la lecture.
+
+## Lecture épurée
+
+- Les touches apparaissent quand la souris entre dans les 64 premiers pixels du panneau. Elles disparaissent 350 ms après le départ de la souris. Un petit trait gris rappelle leur présence.
+- Elles se posent dans la marge du haut : le texte ne bouge pas.
+- **Lecture seule** (F) masque les flux et la liste.
+- Un fin trait d'accent en haut du panneau montre la progression dans l'article.
+- Le texte est centré, un peu moins contrasté que le titre. Intertitres, citations et liens gardent leur forme.
+- Les barres de défilement n'apparaissent qu'au survol.
+
+## Confort de lecture
+
+La touche **Aa** ouvre un tiroir au-dessus de l'article. Chaque réglage s'applique tout de suite et reste mémorisé.
+
+| Réglage | Choix | Par défaut |
+|---|---|---|
+| Police de l'article | Technique, Livre (à empattements), Lisible (lettres bien distinctes) | Technique |
+| Taille du texte | 13 à 26 px | 17 px |
+| Interligne | Serré 1,4 ; Normal 1,6 ; Aéré 1,85 | Normal |
+| Largeur du texte | Étroite 460 px ; Normale 560 px ; Large 760 px | Normale |
+| Densité des listes | Compacte (titre sur une ligne), Normale, Aérée | Normale |
+
+La densité règle les flux et les articles. Un lien rétablit les réglages d'origine.
+
+## Couleurs
+
+| Thème | Boîtier | Accent |
+|---|---|---|
+| **Sombre** (par défaut) | noir `#000000` | corail `#FF6B52` |
+| **TE** | gris `#E9E9E6`, touches blanches avec ombre portée | orange `#FF4F00` |
+
+Les palettes partent de `theme.rs` de DotPlayer. Le texte secondaire du thème TE est plus foncé (`#66665F` au lieu de `#8C8C86`) pour rester lisible en petit.
+
+## Raccourcis
+
+| Touche | Action |
+|---|---|
+| J | article suivant |
+| K | article précédent |
+| Entrée | ouvrir dans le navigateur |
+| U | remettre l'article en non lu, ou en lu |
+| E | [exporter en Markdown](export-markdown.md) |
+| S | lire plus tard, ou retirer l'article |
+| + / − | agrandir ou réduire le texte |
+| Espace | descendre d'une page, puis article suivant à la fin |
+| Molette, au bout de l'article | article suivant, marqué lu. L'élan s'arrête au bout : il faut un nouveau geste |
+| Maj + Espace | remonter d'une page |
+| F | lecture seule |
+| A | ouvrir le tiroir Aa |
+| R | actualiser les flux |
+| Échap | fermer le tiroir Aa, puis quitter la lecture seule |
+
+Related: [Cahier des charges](cahier-des-charges.md), [Décisions](decisions.md)

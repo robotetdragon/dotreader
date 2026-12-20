@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Installateur Windows de DotReader (WiX 5), construit par packaging/build-msi.ps1.
+  Programme dans Program Files, raccourci dans le menu Démarrer. Les données de %APPDATA%\DotReader
+  ne sont jamais touchées, même à la désinstallation.
+  Variables (-d) : Version, Exe, Ico. UpgradeCode ne doit jamais changer : il relie les versions entre elles.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="DotReader" Manufacturer="DotReader" Version="$(var.Version)" UpgradeCode="f952f462-f5bf-4488-b91b-2874dac1660c"
+           Scope="perMachine" Language="1036" Codepage="1252" Compressed="yes">
+    <SummaryInformation Description="DotReader, lecteur RSS" />
+    <MajorUpgrade DowngradeErrorMessage="Une version plus récente de DotReader est déjà installée." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="dotreader.ico" SourceFile="$(var.Ico)" />
+    <Property Id="ARPPRODUCTICON" Value="dotreader.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/robotetdragon/dotreader" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="DotReader" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="DotReader">
+      <Component Directory="INSTALLFOLDER">
+        <File Id="DotReaderExe" Name="DotReader.exe" Source="$(var.Exe)" KeyPath="yes">
+          <Shortcut Id="MenuDemarrer" Directory="ProgramMenuFolder" Name="DotReader" Description="Lecteur RSS"
+                    WorkingDirectory="INSTALLFOLDER" Icon="dotreader.ico" Advertise="yes" />
+        </File>
+      </Component>
+      <Component Directory="INSTALLFOLDER">
+        <File Name="LICENSE.txt" Source="LICENSE" KeyPath="yes" />
+      </Component>
+      <Files Directory="INSTALLFOLDER" Subdirectory="licences-polices" Include="..\polices\OFL-*.txt" />
+    </Feature>
+  </Package>
+</Wix>

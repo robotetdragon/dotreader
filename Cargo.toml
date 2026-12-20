@@ -1,0 +1,51 @@
+[package]
+name = "dotreader"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/robotetdragon/dotreader"
+description = "Petit lecteur RSS de bureau pour Windows et Linux"
+
+[dependencies]
+eframe = { version = "0.29", default-features = false, features = ["default_fonts", "glow", "accesskit", "wayland", "x11"] }
+egui = "0.29"
+feed-rs = "2"
+avif-decode = { version = "3", default-features = false }
+dom_smoothie = "0.20"
+encoding_rs = "0.8"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+keyring = "4"
+suppaftp = { version = "13", features = ["rustls-ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+sha2 = "0.11"
+base64 = "0.22"
+getrandom = "0.3"
+resvg = { version = "0.51", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
+roxmltree = "0.21"
+scraper = { version = "0.20", default-features = false }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "gzip", "brotli", "deflate"] }
+chrono = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "5"
+open = "5"
+rfd = "0.15"
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
