@@ -97,8 +97,14 @@ jobs:
         env:
           CLE: ${{ secrets.MINISIGN_CLE }}
         run: |
+          # tant qu'aucune clé n'existe, la version est publiée sans signature, et le dit
+          if [ -z "$CLE" ] && [ ! -f dotreader.pub ]; then
+            echo "::warning::Version non signée : voir docs/publication.md"
+            echo "NOTE=Cette version n'est pas signée." >> "$GITHUB_ENV"
+            exit 0
+          fi
           if [ -z "$CLE" ] || [ ! -f dotreader.pub ]; then
-            echo "::error::Clé de signature absente : voir docs/publication.md"
+            echo "::error::Il manque la moitié de la clé de signature : voir docs/publication.md"
             exit 1
           fi
           sudo apt-get update -qq && sudo apt-get install -y -qq minisign
@@ -116,4 +122,4 @@ jobs:
       - name: Publication
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" fichiers/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "DotReader ${GITHUB_REF_NAME#v}"
+        run: gh release create "$GITHUB_REF_NAME" fichiers/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "$NOTE" --title "DotReader ${GITHUB_REF_NAME#v}"

@@ -8,7 +8,7 @@ sources: [.github/workflows/fabrique.yml, packaging/build-msi.ps1, packaging/dot
 
 # Publication
 
-GitHub fabrique DotReader pour Windows à chaque envoi sur `main`, et publie une version quand on envoie une étiquette comme `v0.1.0`.
+GitHub fabrique DotReader pour Windows à chaque envoi sur `main`, et publie une version quand on envoie une étiquette comme `v0.1.1`.
 
 | Fichier publié | Contenu |
 |---|---|
@@ -18,7 +18,7 @@ GitHub fabrique DotReader pour Windows à chaque envoi sur `main`, et publie une
 
 Linux est mis de côté pour l'instant.
 
-Rien n'est publié si un essai échoue, si l'étiquette et `Cargo.toml` ne donnent pas la même version, ou si la signature manque.
+Rien n'est publié si un essai échoue, si l'étiquette et `Cargo.toml` ne donnent pas la même version, ou si la moitié de la clé de signature manque. Tant qu'aucune clé n'existe, la version est publiée sans signature, et sa page le dit.
 
 ## À faire une seule fois
 
@@ -55,13 +55,13 @@ Pour que personne n'ait à créer la sienne, ajoute les secrets `DOTREADER_GOOGL
 
 1. Change `version` dans `Cargo.toml`, puis lance `cargo build` pour mettre `Cargo.lock` à jour.
 2. Enregistre et envoie sur `main`. Attends que la fabrication soit verte.
-3. Pose l'étiquette et envoie-la : `git tag v0.1.0`, puis `git push origin v0.1.0`.
+3. Pose l'étiquette et envoie-la : `git tag v0.1.1`, puis `git push origin v0.1.1`.
 
 Sans certificat payant, Windows SmartScreen peut avertir au premier lancement.
 
 ## L'installateur
 
-Windows demande une autorisation administrateur, car le programme va dans Program Files. Installer une version plus récente remplace l'ancienne.
+Windows demande une autorisation administrateur, car le programme va dans Program Files. Installer une version plus récente remplace l'ancienne. Le numéro de `Cargo.toml` doit donc changer à chaque nouvel installateur, même pour un essai : Windows ne remplace pas un programme par le même numéro.
 
 Les réglages, les flux et les articles restent dans `%APPDATA%\DotReader`, propres à chaque utilisateur. L'installateur n'y touche pas, même à la désinstallation.
 
