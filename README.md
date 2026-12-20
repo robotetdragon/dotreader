@@ -8,7 +8,7 @@ Petit lecteur RSS de bureau en Rust pour Windows et Linux, de la même famille q
 
 **[Télécharger l'installateur pour Windows](https://github.com/robotetdragon/dotreader/releases/latest/download/dotreader-windows.msi)**, ou la [version sans installation](https://github.com/robotetdragon/dotreader/releases/latest/download/dotreader-windows.zip).
 
-Pour Linux (Fedora 40, Ubuntu 24.04 ou plus récents), une archive arrive avec la version 0.1.2. Extrais-la, puis lance `sh dotreader/installe.sh` : DotReader s'ajoute au menu des applications, sans droits administrateur.
+**[Télécharger l'archive pour Linux](https://github.com/robotetdragon/dotreader/releases/latest/download/dotreader-linux.tar.gz)** (Fedora 40, Ubuntu 24.04 ou plus récents). Extrais-la, puis lance `sh dotreader/installe.sh` : DotReader s'ajoute au menu des applications, sans droits administrateur.
 
 Windows peut afficher un avertissement, car l'appli n'a pas de certificat payant : « Informations complémentaires », puis « Exécuter quand même ».
 
