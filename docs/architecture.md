@@ -30,11 +30,13 @@ Un seul exécutable en Rust, avec egui/eframe 0.29 comme DotPlayer.
 | `src/fusion.rs` | Réunion des listes de deux machines |
 | `src/masque.rs` | Mots masqués, cherchés dans les titres |
 | `src/maj.rs` | [Mise à jour en un clic](mise-a-jour.md) |
+| `src/langue.rs` | Langue de l'appli, traduction des textes ([Interface](interface.md#langues)) |
+| `src/textes.rs` | Tous les textes, dans les quatre langues |
 | `src/texte.rs` | HTML d'un article vers des blocs simples (titre, paragraphe, citation, liste, code) |
 | `src/lecture.rs` | Affichage des blocs : liens cliquables, texte sélectionnable |
 | `src/dessin.rs` | Touches, pilules, texte tronqué |
 | `src/theme.rs` | Palettes et polices embarquées |
-| `src/systeme.rs` | Icône de la fenêtre, coins arrondis de Windows 11 |
+| `src/systeme.rs` | Langue du système, icône de la fenêtre, coins arrondis de Windows 11 |
 | `src/icone.rs` | Dessin de l'icône, par calcul |
 | `build.rs` | Met l'icône et la clé publique dans l'exécutable |
 | `src/essai.rs` | Pilotage de la fenêtre pour les essais, absent de la version finale |

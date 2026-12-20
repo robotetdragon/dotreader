@@ -10,6 +10,7 @@ mod formats;
 mod fusion;
 mod icone;
 mod images;
+mod langue;
 mod lecture;
 mod maj;
 mod masque;
@@ -22,6 +23,7 @@ mod suivi;
 mod synchro;
 mod systeme;
 mod texte;
+mod textes;
 mod theme;
 
 fn main() -> eframe::Result<()> {
@@ -30,6 +32,7 @@ fn main() -> eframe::Result<()> {
     }
     let coffre = modele::Coffre::ouvre();
     let reg = coffre.reglages();
+    langue::choisit(reg.langue);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("DotReader")

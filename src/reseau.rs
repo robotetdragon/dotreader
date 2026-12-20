@@ -103,7 +103,7 @@ pub fn analyse(corps: &[u8], base: &str) -> Option<Lu> {
             if let Some(i) = image.filter(|_| !html.contains("<img")) {
                 html.insert_str(0, &texte::balise_image(&i));
             }
-            let titre = e.title.map(|t| texte::ligne(&t.content)).filter(|t| !t.is_empty()).unwrap_or_else(|| "Sans titre".into());
+            let titre = e.title.map(|t| texte::ligne(&t.content)).filter(|t| !t.is_empty()).unwrap_or_else(|| crate::langue::tr("Sans titre").into());
             let image = texte::premiere_image(&html, lien.as_deref());
             Brut { id: e.id, image, titre, lien, date: e.published.or(e.updated).map(|d| d.timestamp()), html }
         })

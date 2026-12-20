@@ -47,6 +47,7 @@ icon: LiScale
 | Noms des fichiers publiés | `dotreader-…` plutôt que `lecteur-rss-…` du cahier des charges. Fixes désormais : les versions installées les cherchent sous ces noms |
 | Avertissement de Windows | Accepté : l'éviter demande un certificat de signature de code |
 | Signature | `minisign` : un petit fichier à côté de chaque fichier publié, qui contient aussi la version |
+| Langues | Français, anglais, espagnol, allemand. Le français sert de clé dans le code ; un nouvel utilisateur reçoit trois flux de départ dans sa langue |
 | Méthode | Maquette validée avant d'écrire et de compiler le Rust |
 
 Les trois flux ont répondu le 20 décembre 2026 : `https://next.ink/feed/` (RSS), `https://linuxfr.org/news.atom` (Atom), `https://korben.info/feed` (RSS).

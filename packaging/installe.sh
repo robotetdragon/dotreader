@@ -24,7 +24,10 @@ cat > "$menu" <<FIN
 [Desktop Entry]
 Type=Application
 Name=DotReader
-Comment=Lecteur RSS
+Comment=RSS reader
+Comment[fr]=Lecteur RSS
+Comment[es]=Lector de RSS
+Comment[de]=RSS-Reader
 Exec="$programme"
 Icon=$icone
 Terminal=false

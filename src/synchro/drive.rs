@@ -128,11 +128,11 @@ fn attend(ecoute: &TcpListener, etat: &str, arret: &AtomicBool) -> Result<String
         let n = s.read(&mut demande).unwrap_or(0);
         let r = reponse(&String::from_utf8_lossy(&demande[..n]), etat);
         let (code, texte) = match &r {
-            Some(Ok(_)) => ("200 OK", "DotReader a reçu l’accord. Tu peux fermer cette page."),
-            Some(Err(_)) => ("200 OK", "DotReader n’a pas reçu l’accord. Tu peux fermer cette page."),
+            Some(Ok(_)) => ("200 OK", crate::langue::tr("DotReader a reçu l’accord. Tu peux fermer cette page.")),
+            Some(Err(_)) => ("200 OK", crate::langue::tr("DotReader n’a pas reçu l’accord. Tu peux fermer cette page.")),
             None => ("404 Not Found", ""),
         };
-        let page = format!("<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><title>DotReader</title><body style=\"font:20px sans-serif;background:#000;color:#fff;display:grid;place-items:center;height:90vh\"><p>{texte}");
+        let page = format!("<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><title>DotReader</title><body style=\"font:20px sans-serif;background:#000;color:#fff;display:grid;place-items:center;height:90vh\"><p>{texte}", crate::langue::courante().code());
         let _ = write!(s, "HTTP/1.1 {code}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len());
         if let Some(r) = r {
             return r;

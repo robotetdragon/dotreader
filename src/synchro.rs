@@ -4,7 +4,8 @@ pub mod drive;
 pub mod ftp;
 pub mod nextcloud;
 
-use crate::fusion;
+use crate::langue::tr;
+use crate::{f, fusion};
 use crate::modele::{self, Abonnements, Article};
 use reqwest::blocking::{Client, RequestBuilder, Response};
 use reqwest::Url;
@@ -37,7 +38,7 @@ impl Service {
     }
 
     pub fn nom_long(self) -> &'static str {
-        if self == Self::Ftp { "Serveur FTP" } else { self.nom() }
+        if self == Self::Ftp { tr("Serveur FTP") } else { self.nom() }
     }
 }
 
@@ -86,10 +87,10 @@ impl Compte {
         match self {
             Self::Nextcloud { serveur, nom, .. } => {
                 let h = Url::parse(serveur).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
-                format!("{nom} sur {h}")
+                f!("{} sur {}", nom, h)
             }
-            Self::Ftp { hote, nom, chiffre, .. } => format!("{nom} sur {hote}{}", if *chiffre { "" } else { ", sans chiffrement" }),
-            Self::Drive { nom } => format!("{nom} sur Google Drive"),
+            Self::Ftp { hote, nom, chiffre, .. } => f!("{} sur {}", nom, hote) + if *chiffre { "" } else { tr(", sans chiffrement") },
+            Self::Drive { nom } => f!("{} sur Google Drive", nom),
         }
     }
 }

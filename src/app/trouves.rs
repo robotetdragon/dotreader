@@ -2,6 +2,8 @@
 
 use super::{Annulation, App, Choix, Message};
 use crate::dessin;
+use crate::f;
+use crate::langue::tr;
 use crate::modele::Flux;
 use crate::reseau::Lu;
 use crate::theme::{self, Pal};
@@ -28,7 +30,7 @@ impl App {
         };
         let mut v: Vec<Trouve> = v.into_iter().map(|(url, lu)| Trouve { present: self.abos.contient(&url), url, lu, coche: false }).collect();
         if v.iter().all(|t| t.present) {
-            a.erreur = Some(if v.len() == 1 { "Ce flux est déjà dans ta liste." } else { "Tous les flux de ce site sont déjà dans ta liste." }.into());
+            a.erreur = Some(if v.len() == 1 { tr("Ce flux est déjà dans ta liste.") } else { tr("Tous les flux de ce site sont déjà dans ta liste.") }.into());
         } else if v.len() == 1 {
             self.ajoute(ctx, v);
         } else {
@@ -55,9 +57,9 @@ impl App {
         self.ajout = None;
         if let [u] = &urls[..] {
             self.choix = Choix::Flux(u.clone());
-            self.dit(ctx, "Flux ajouté");
+            self.dit(ctx, tr("Flux ajouté"));
         } else {
-            let texte = format!("{} flux ajoutés", urls.len());
+            let texte = f!("{} flux ajoutés", urls.len());
             self.message = Some(Message { texte, fin: ctx.input(|i| i.time) + 7.0, annule: Some(Annulation::Import(urls)) });
         }
     }
@@ -76,7 +78,7 @@ impl App {
         egui::Area::new(Id::new("trouves")).order(egui::Order::Foreground).fixed_pos(r.min).show(ctx, |ui| {
             ui.allocate_rect(r, Sense::click());
             ui.painter().rect(r, 14.0, p.panel, Stroke::new(1.0_f32, p.line));
-            ui.painter().text(r.min + vec2(24.0, 36.0), Align2::LEFT_CENTER, format!("{} flux trouvés", v.len()), theme::gras(21.0), p.ink);
+            ui.painter().text(r.min + vec2(24.0, 36.0), Align2::LEFT_CENTER, f!("{} flux trouvés", v.len()), theme::gras(21.0), p.ink);
             let z = Rect::from_min_size(r.min + vec2(14.0, 64.0), vec2(r.width() - 22.0, vu));
             let mut u = ui.new_child(UiBuilder::new().id_salt("trouves").max_rect(z));
             ScrollArea::vertical().id_salt("trouves").auto_shrink(false).show(&mut u, |ui| {
@@ -90,7 +92,7 @@ impl App {
                     dessin::coche(ui, p, pos2(z.left() + 20.0, z.center().y), t.coche || t.present);
                     let encre = if t.present { p.dim } else { p.ink };
                     let n = t.lu.articles.len();
-                    let compte = if t.present { "déjà ajouté".into() } else if n == 1 { "1 article".to_string() } else { format!("{n} articles") };
+                    let compte = if t.present { tr("déjà ajouté").into() } else if n == 1 { tr("1 article").to_string() } else { f!("{} articles", n) };
                     let lc = dessin::largeur(ui, &compte, theme::sans(13.0));
                     ui.painter().text(pos2(z.right() - 12.0, z.top() + 17.0), Align2::RIGHT_CENTER, compte, theme::sans(13.0), p.dim);
                     let g = dessin::texte(ui, &t.lu.titre, theme::sans(15.5), encre, z.width() - 68.0 - lc, 1);
@@ -105,11 +107,11 @@ impl App {
                 }
             });
             let n = v.iter().filter(|t| t.coche).count();
-            let mot = if n > 1 { format!("Ajouter les {n}") } else { "Ajouter".into() };
+            let mot = if n > 1 { f!("Ajouter les {}", n) } else { tr("Ajouter").into() };
             let l = dessin::largeur(ui, &mot, theme::sans(15.0)) + 36.0;
             let z = Rect::from_min_size(pos2(r.right() - 24.0 - l, r.bottom() - 56.0), vec2(l, 36.0));
             let non = Rect::from_min_size(pos2(z.left() - 100.0, z.top()), vec2(92.0, 36.0));
-            ferme |= dessin::pilule_dans(ui, p, non, Id::new("trouves-non"), "Annuler", theme::sans(15.0), false, true).clicked();
+            ferme |= dessin::pilule_dans(ui, p, non, Id::new("trouves-non"), tr("Annuler"), theme::sans(15.0), false, true).clicked();
             let rep = dessin::bouton(ui, z, Id::new("trouves-oui"), &mot);
             ui.painter().rect_filled(z, 18.0, if n > 0 { p.accent } else { p.accent.gamma_multiply(0.5) });
             ui.painter().text(z.center(), Align2::CENTER_CENTER, &mot, theme::sans(15.0), p.sur_accent);

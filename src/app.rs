@@ -18,7 +18,8 @@ use crate::suivi::{self, Sante, Suivis};
 use crate::texte::{self, Bloc};
 use crate::synchro::Service;
 use crate::theme::{self, Pal};
-use crate::{lecture, systeme};
+use crate::langue::{self, erreur, tr, Langue};
+use crate::{f, lecture, systeme};
 use chrono::{DateTime, Datelike, Local, Timelike};
 use egui::{pos2, vec2, Align2, Color32, Context, CursorIcon, Id, Key, Pos2, Rect, ResizeDirection, ScrollArea, Sense, Stroke, Ui, UiBuilder, ViewportCommand};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -243,18 +244,22 @@ fn date_longue(t: i64) -> String {
     const MOIS: [&str; 12] =
         ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
     let Some(d) = DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&Local)) else { return String::new() };
-    let jour = if d.day() == 1 { "1er".into() } else { d.day().to_string() };
-    let an = if d.year() == Local::now().year() { String::new() } else { format!(" {}", d.year()) };
-    format!("{jour} {}{an} à {}", MOIS[d.month0() as usize], heure(d))
+    let jour = if d.day() == 1 { tr("1er").into() } else { d.day().to_string() };
+    let mois = tr(MOIS[d.month0() as usize]);
+    if d.year() == Local::now().year() {
+        f!("{} {} à {}", jour, mois, heure(d))
+    } else {
+        f!("{} {} {} à {}", jour, mois, d.year(), heure(d))
+    }
 }
 
 fn age(t: i64, maintenant: i64) -> String {
     let s = (maintenant - t).max(0);
     match s {
         0..=59 => "1 min".into(),
-        60..=3599 => format!("{} min", s / 60),
-        3600..=86_399 => format!("{} h", s / 3600),
-        _ => format!("{} j", s / 86_400),
+        60..=3599 => f!("{} min", s / 60),
+        3600..=86_399 => f!("{} h", s / 3600),
+        _ => f!("{} j", s / 86_400),
     }
 }
 
@@ -326,7 +331,7 @@ fn cle_dossier(nom: &str) -> String {
 /// Champ de renommage d'une ligne. `Some(true)` : enregistrer, `Some(false)` : abandonner.
 fn champ_nom(ui: &mut Ui, p: &Pal, z: Rect, id: Id, nom: &mut String, debut: &mut bool) -> Option<bool> {
     let (mut d, y, mut r) = (z.right(), z.center().y, None);
-    for (t, oui) in [("Enregistrer", true), ("Annuler", false)] {
+    for (t, oui) in [(tr("Enregistrer"), true), (tr("Annuler"), false)] {
         let l = dessin::largeur(ui, t, theme::sans(14.0)) + 26.0;
         let b = Rect::from_min_size(pos2(d - l, y - 15.0), vec2(l, 30.0));
         d -= l + 6.0;
@@ -443,8 +448,8 @@ impl App {
     /// Au démarrage seulement : le résultat de la mise à jour qui vient d'avoir lieu, puis la recherche d'une autre.
     fn cherche_version(&mut self, ctx: &Context) {
         let texte = match std::env::args().nth(1).as_deref() {
-            Some(maj::FAITE) => Some(format!("DotReader {} est installé", env!("CARGO_PKG_VERSION"))),
-            Some(maj::RATEE) => Some("La mise à jour n’a pas été installée".into()),
+            Some(maj::FAITE) => Some(f!("DotReader {} est installé", env!("CARGO_PKG_VERSION"))),
+            Some(maj::RATEE) => Some(tr("La mise à jour n’a pas été installée").into()),
             _ => None,
         };
         if let Some(texte) = texte {
@@ -516,7 +521,7 @@ impl App {
     fn copie_du_jour(&mut self, ctx: &Context) {
         if self.coffre.existe() && copies::a_faire(&self.dossier_copies(), &copies::machine()) {
             if let Err(e) = self.copie() {
-                self.dit_longtemps(ctx, e);
+                self.dit_longtemps(ctx, erreur(&e));
             }
         }
     }
@@ -525,10 +530,10 @@ impl App {
         let d = self.dossier_copies();
         // un dossier choisi qui a disparu (clé USB, partage) ne doit pas être recréé ailleurs
         if self.reg.copies.is_some() && !d.is_dir() {
-            return Err("Copie impossible : le dossier choisi est introuvable".into());
+            return Err(tr("Copie impossible : le dossier choisi est introuvable").into());
         }
         self.copies = None;
-        copies::cree(&d, &copies::machine(), &self.abos, &self.articles, &self.reg).map_err(|_| "Copie de sécurité impossible".into())
+        copies::cree(&d, &copies::machine(), &self.abos, &self.articles, &self.reg).map_err(|_| tr("Copie de sécurité impossible").into())
     }
 
     /// Le fichier des abonnements était abîmé : on reprend la dernière copie lisible.
@@ -536,14 +541,14 @@ impl App {
         let copie = copies::liste(&self.dossier_copies()).into_iter().find_map(|i| copies::lit(&i.chemin));
         let t = match copie {
             Some(c) => {
-                let t = format!("Données reprises du {}", date_longue(c.date));
+                let t = f!("Données reprises du {}", date_longue(c.date));
                 copies::restaure(&mut self.abos, &mut self.articles, c);
         self.masques = None;
                 self.sale_abos = true;
                 self.sale_articles = true;
                 t
             }
-            None => "Fichier abîmé, retour aux flux de départ".into(),
+            None => tr("Fichier abîmé, retour aux flux de départ").into(),
         };
         self.dit_longtemps(ctx, t);
     }
@@ -554,8 +559,8 @@ impl App {
         }
         match g {
             Geste::Copier => match self.copie() {
-                Ok(()) => self.dit(ctx, "Copie de sécurité créée"),
-                Err(e) => self.dit_longtemps(ctx, e),
+                Ok(()) => self.dit(ctx, tr("Copie de sécurité créée")),
+                Err(e) => self.dit_longtemps(ctx, erreur(&e)),
             },
             Geste::Choisir => {
                 if std::mem::replace(&mut self.dialogue, true) {
@@ -563,7 +568,7 @@ impl App {
                 }
                 let (tx, ctx) = (self.tx.clone(), ctx.clone());
                 std::thread::spawn(move || {
-                    let d = rfd::FileDialog::new().set_title("Dossier des copies de sécurité").pick_folder();
+                    let d = rfd::FileDialog::new().set_title(tr("Dossier des copies de sécurité")).pick_folder();
                     let _ = tx.send(Msg::Dossier(d));
                     ctx.request_repaint();
                 });
@@ -587,15 +592,15 @@ impl App {
 
     fn restaure(&mut self, ctx: &Context, chemin: PathBuf) {
         let Some(c) = copies::lit(&chemin) else {
-            self.dit_longtemps(ctx, "Cette copie est illisible".into());
+            self.dit_longtemps(ctx, tr("Cette copie est illisible").into());
             return;
         };
         // l'état actuel est copié d'abord : une restauration se défait
         if let Err(e) = self.copie() {
-            self.dit_longtemps(ctx, e);
+            self.dit_longtemps(ctx, erreur(&e));
             return;
         }
-        let t = format!("Copie du {} restaurée", date_longue(c.date));
+        let t = f!("Copie du {} restaurée", date_longue(c.date));
         self.reg = Reglages { fenetre: self.reg.fenetre, copies: self.reg.copies.clone(), notes: self.reg.notes.clone(), synchro: self.reg.synchro.clone(), ..c.reglages.clone().borne() };
         copies::restaure(&mut self.abos, &mut self.articles, c);
         self.masques = None;
@@ -630,7 +635,7 @@ impl App {
                 let Some(u) = file.lock().ok().and_then(|mut f| f.pop_front()) else { break };
                 // un flux qui ferait paniquer l'analyse ne doit pas bloquer les autres
                 let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reseau::lit_flux(&client, &u)))
-                    .unwrap_or_else(|_| Err("Ce flux n’a pas pu être lu.".into()));
+                    .unwrap_or_else(|_| Err(tr("Ce flux n’a pas pu être lu.").into()));
                 if tx.send(Msg::Flux(u, r)).is_err() {
                     break;
                 }
@@ -711,15 +716,15 @@ impl App {
                     self.dialogue = false;
                     match r {
                         Some(Ok(v)) => self.importe(ctx, v),
-                        Some(Err(e)) => self.dit_longtemps(ctx, e),
+                        Some(Err(e)) => self.dit_longtemps(ctx, erreur(&e)),
                         None => {}
                     }
                 }
                 Msg::Export(r) => {
                     self.dialogue = false;
                     match r {
-                        Some(Ok(())) => self.dit(ctx, "Liste des flux exportée"),
-                        Some(Err(e)) => self.dit_longtemps(ctx, e),
+                        Some(Ok(())) => self.dit(ctx, tr("Liste des flux exportée")),
+                        Some(Err(e)) => self.dit_longtemps(ctx, erreur(&e)),
                         None => {}
                     }
                 }
@@ -851,12 +856,12 @@ impl App {
         let (tx, ctx, cle) = (self.tx.clone(), ctx.clone(), id.to_string());
         let t = std::thread::Builder::new().stack_size(complet::PILE).spawn(move || {
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| complet::charge(&client, &lien, &html)))
-                .unwrap_or_else(|_| Err("Cette page n’a pas pu être lue.".into()));
+                .unwrap_or_else(|_| Err(tr("Cette page n’a pas pu être lue.").into()));
             let _ = tx.send(Msg::Complet(cle, r));
             ctx.request_repaint();
         });
         if t.is_err() {
-            self.complets.insert(id.into(), Complet::Echec("Mémoire insuffisante.".into()));
+            self.complets.insert(id.into(), Complet::Echec(tr("Mémoire insuffisante.").into()));
         }
     }
 
@@ -877,14 +882,14 @@ impl App {
             return None;
         }
         let (note, bouton) = match self.complets.get(&a.id) {
-            _ if a.complet.is_some() && self.du_flux => (None, Some(("Afficher le texte complet", Pied::Complet))),
-            _ if a.complet.is_some() => (None, Some(("Revenir au texte du flux", Pied::DuFlux))),
-            Some(Complet::EnCours) => (Some("Chargement du texte complet…".to_string()), None),
+            _ if a.complet.is_some() && self.du_flux => (None, Some((tr("Afficher le texte complet"), Pied::Complet))),
+            _ if a.complet.is_some() => (None, Some((tr("Revenir au texte du flux"), Pied::DuFlux))),
+            Some(Complet::EnCours) => (Some(tr("Chargement du texte complet…").to_string()), None),
             Some(Complet::Rien) if self.extrait => return None,
-            Some(Complet::Rien) => (Some("Le site ne donne pas plus de texte.".to_string()), None),
-            Some(Complet::Echec(e)) => (Some(format!("Texte complet indisponible. {e}")), Some(("Réessayer", Pied::Charge))),
+            Some(Complet::Rien) => (Some(tr("Le site ne donne pas plus de texte.").to_string()), None),
+            Some(Complet::Echec(e)) => (Some(f!("Texte complet indisponible. {}", erreur(e))), Some((tr("Réessayer"), Pied::Charge))),
             None if self.extrait => return None,
-            None => (None, Some(("Charger le texte complet", Pied::Charge))),
+            None => (None, Some((tr("Charger le texte complet"), Pied::Charge))),
         };
         ui.add_space(36.0);
         if let Some(n) = note {
@@ -922,11 +927,11 @@ impl App {
         if self.abos.marque_non_lu(&id) {
             self.caches.remove(&id);
             self.tenus.insert(id);
-            self.dit(ctx, "Remis en non lu");
+            self.dit(ctx, tr("Remis en non lu"));
         } else {
             self.abos.marque_lu(&id);
             self.tenus.remove(&id);
-            self.dit(ctx, "Marqué comme lu");
+            self.dit(ctx, tr("Marqué comme lu"));
         }
         self.sale_abos = true;
     }
@@ -951,7 +956,7 @@ impl App {
         self.sale_abos = true;
         self.defiles.0.clear();
         self.range_lus();
-        let texte = if ids.len() == 1 { "1 article marqué lu".into() } else { format!("{} articles marqués lus", ids.len()) };
+        let texte = if ids.len() == 1 { tr("1 article marqué lu").into() } else { f!("{} articles marqués lus", ids.len()) };
         self.message = Some(Message { texte, fin: ctx.input(|i| i.time) + 7.0, annule: Some(Annulation::Lus(ids)) });
     }
 
@@ -973,7 +978,7 @@ impl App {
         let libre = self.message.as_ref().map_or(true, |m| matches!(m.annule, None | Some(Annulation::Lus(_))));
         if self.defiles.1 == t && self.defiles.0.len() >= BEAUCOUP && libre {
             let ids = self.defiles.0.clone();
-            self.message = Some(Message { texte: format!("{} articles marqués lus", ids.len()), fin: t + 7.0, annule: Some(Annulation::Lus(ids)) });
+            self.message = Some(Message { texte: f!("{} articles marqués lus", ids.len()), fin: t + 7.0, annule: Some(Annulation::Lus(ids)) });
         }
     }
 
@@ -987,22 +992,22 @@ impl App {
     fn bascule(&mut self, ctx: &Context, id: String) {
         if self.abos.retire(&id) {
             let fin = ctx.input(|i| i.time) + 5.0;
-            self.message = Some(Message { texte: "Retiré de « À lire plus tard »".into(), fin, annule: Some(Annulation::PlusTard(id)) });
+            self.message = Some(Message { texte: tr("Retiré de « À lire plus tard »").into(), fin, annule: Some(Annulation::PlusTard(id)) });
         } else {
             self.abos.garde(id.clone());
             self.met_de_cote(ctx, &id);
-            self.dit(ctx, "Gardé pour plus tard");
+            self.dit(ctx, tr("Gardé pour plus tard"));
         }
         self.sale_abos = true;
     }
 
     fn navigateur(&mut self, ctx: &Context, url: Option<String>) {
         let Some(u) = url.or_else(|| self.courant().and_then(|a| a.lien.clone())) else {
-            self.dit(ctx, "Cet article n’a pas de lien");
+            self.dit(ctx, tr("Cet article n’a pas de lien"));
             return;
         };
         if open::that_detached(u).is_err() {
-            self.dit(ctx, "Impossible d’ouvrir le navigateur");
+            self.dit(ctx, tr("Impossible d’ouvrir le navigateur"));
         }
     }
 
@@ -1022,7 +1027,7 @@ impl App {
         }
         self.sale_abos = true;
         self.sale_articles = true;
-        let t = format!("{} supprimé", flux.titre);
+        let t = f!("{} supprimé", flux.titre);
         self.message = Some(Message { texte: t, fin: ctx.input(|i| i.time) + 7.0, annule: Some(Annulation::Flux(Retire { place, flux, articles })) });
     }
 
@@ -1089,7 +1094,7 @@ impl App {
         }
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let d = rfd::FileDialog::new().set_title("Dossier des articles exportés").pick_folder();
+            let d = rfd::FileDialog::new().set_title(tr("Dossier des articles exportés")).pick_folder();
             let _ = tx.send(Msg::Notes(d, id));
             ctx.request_repaint();
         });
@@ -1106,7 +1111,7 @@ impl App {
         let a_venir = ouvert && self.extrait && a.lien.is_some() && !self.complets.contains_key(&id);
         if a.complet.is_none() && (a_venir || matches!(self.complets.get(&id), Some(Complet::EnCours))) {
             if self.message.is_none() {
-                self.dit(ctx, "Export dès que le texte complet arrive");
+                self.dit(ctx, tr("Export dès que le texte complet arrive"));
             }
             return;
         }
@@ -1118,9 +1123,9 @@ impl App {
         let r = note::enregistre(&d, a, &Self::blocs_de(a, ouvert && self.du_flux));
         let nom = d.file_name().map_or(d.display().to_string(), |n| n.to_string_lossy().into_owned());
         match r {
-            Ok(Some(_)) => self.dit_longtemps(ctx, format!("Article exporté dans {nom}")),
-            Ok(None) => self.dit_longtemps(ctx, format!("Article déjà exporté dans {nom}")),
-            Err(_) => self.dit_longtemps(ctx, format!("Impossible d’écrire dans {nom}")),
+            Ok(Some(_)) => self.dit_longtemps(ctx, f!("Article exporté dans {}", nom)),
+            Ok(None) => self.dit_longtemps(ctx, f!("Article déjà exporté dans {}", nom)),
+            Err(_) => self.dit_longtemps(ctx, f!("Impossible d’écrire dans {}", nom)),
         }
     }
 
@@ -1161,7 +1166,7 @@ impl App {
             f.dossier = None;
         }
         self.sale_abos = true;
-        let texte = "Dossier supprimé, ses flux sont gardés".into();
+        let texte = tr("Dossier supprimé, ses flux sont gardés").into();
         self.message = Some(Message { texte, fin: ctx.input(|i| i.time) + 7.0, annule: Some(Annulation::Dossier(avant)) });
     }
 
@@ -1189,10 +1194,10 @@ impl App {
         }
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let f = rfd::FileDialog::new().set_title("Importer des flux").add_filter("Liste de flux (OPML)", &["opml", "xml"]).pick_file();
+            let f = rfd::FileDialog::new().set_title(tr("Importer des flux")).add_filter(tr("Liste de flux (OPML)"), &["opml", "xml"]).pick_file();
             let r = f.map(|f| match std::fs::metadata(&f) {
-                Ok(m) if m.len() > 10 * 1024 * 1024 => Err("Ce fichier est trop gros pour une liste de flux.".into()),
-                _ => std::fs::read(&f).map_err(|_| "Ce fichier n’a pas pu être lu.".to_string()).and_then(|o| opml::lit(&o)),
+                Ok(m) if m.len() > 10 * 1024 * 1024 => Err(tr("Ce fichier est trop gros pour une liste de flux.").into()),
+                _ => std::fs::read(&f).map_err(|_| tr("Ce fichier n’a pas pu être lu.").to_string()).and_then(|o| opml::lit(&o)),
             });
             let _ = tx.send(Msg::Import(r));
             ctx.request_repaint();
@@ -1205,9 +1210,9 @@ impl App {
         }
         let (tx, ctx, texte) = (self.tx.clone(), ctx.clone(), opml::ecrit(&self.abos.flux));
         std::thread::spawn(move || {
-            let d = rfd::FileDialog::new().set_title("Exporter les flux").add_filter("Liste de flux (OPML)", &["opml"]);
+            let d = rfd::FileDialog::new().set_title(tr("Exporter les flux")).add_filter(tr("Liste de flux (OPML)"), &["opml"]);
             let f = d.set_file_name("flux-dotreader.opml").save_file();
-            let r = f.map(|f| std::fs::write(f, texte).map_err(|_| "Le fichier n’a pas pu être écrit.".to_string()));
+            let r = f.map(|f| std::fs::write(f, texte).map_err(|_| tr("Le fichier n’a pas pu être écrit.").to_string()));
             let _ = tx.send(Msg::Export(r));
             ctx.request_repaint();
         });
@@ -1219,7 +1224,7 @@ impl App {
         let neufs: Vec<opml::Entree> = v.into_iter().filter(|(u, ..)| !connus.contains(&opml::cle(u))).collect();
         let deja = total - neufs.len();
         if neufs.is_empty() {
-            self.dit_longtemps(ctx, "Tous ces flux sont déjà dans ta liste".into());
+            self.dit_longtemps(ctx, tr("Tous ces flux sont déjà dans ta liste").into());
             return;
         }
         let urls: Vec<String> = neufs.iter().map(|(u, ..)| u.clone()).collect();
@@ -1229,9 +1234,9 @@ impl App {
             self.abos.flux.push(Flux { url, titre, ajoute, dossier });
         }
         self.sale_abos = true;
-        let mut t = if urls.len() == 1 { "1 flux importé".to_string() } else { format!("{} flux importés", urls.len()) };
+        let mut t = if urls.len() == 1 { tr("1 flux importé").to_string() } else { f!("{} flux importés", urls.len()) };
         if deja > 0 {
-            t += &format!(", {deja} déjà là");
+            t += &f!(", {} déjà là", deja);
         }
         self.telecharge(ctx, urls.iter().cloned().collect());
         self.message = Some(Message { texte: t, fin: ctx.input(|i| i.time) + 7.0, annule: Some(Annulation::Import(urls)) });
@@ -1260,7 +1265,7 @@ impl App {
         let (tx, ctx, saisie) = (self.tx.clone(), ctx.clone(), a.saisie.clone());
         std::thread::spawn(move || {
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| recherche::cherche(&client, &saisie)))
-                .unwrap_or_else(|_| Err("Ce site n’a pas pu être lu.".into()));
+                .unwrap_or_else(|_| Err(tr("Ce site n’a pas pu être lu.").into()));
             let _ = tx.send(Msg::Ajout(n, r));
             ctx.request_repaint();
         });
@@ -1293,7 +1298,7 @@ impl App {
             ok &= self.coffre.ecrit_suivis(&self.suivis).is_ok();
         }
         if !ok {
-            self.dit(ctx, "Enregistrement impossible sur le disque");
+            self.dit(ctx, tr("Enregistrement impossible sur le disque"));
         }
     }
 
@@ -1440,21 +1445,21 @@ impl App {
         let nom = ui.painter().text(pos2(r.left() + 40.0, y), Align2::LEFT_CENTER, "DOTREADER", theme::mono(13.0), p.ink);
 
         let etat = if !self.en_cours.is_empty() {
-            "Actualisation…".to_string()
+            tr("Actualisation…").to_string()
         } else {
             match (self.erreurs.len(), self.derniere) {
-                (0, _) if self.lien.erreur.is_some() => "Synchro impossible".into(),
-                (0, Some(d)) => format!("Actualisé à {}", heure(d)),
-                (0, None) => "Actualiser".into(),
-                (1, _) => "1 flux injoignable".into(),
-                (n, _) => format!("{n} flux injoignables"),
+                (0, _) if self.lien.erreur.is_some() => tr("Synchro impossible").into(),
+                (0, Some(d)) => f!("Actualisé à {}", heure(d)),
+                (0, None) => tr("Actualiser").into(),
+                (1, _) => tr("1 flux injoignable").into(),
+                (n, _) => f!("{} flux injoignables", n),
             }
         };
         let l = dessin::largeur(ui, &etat, theme::mono(13.0));
         let re = Rect::from_min_size(pos2(nom.right() + 14.0, y - 13.0), vec2(l + 12.0, 26.0));
         let panne = self.en_cours.is_empty() && !self.erreurs.is_empty();
-        let b = dessin::bouton(ui, re, Id::new("actualise"), if panne { "Voir les flux injoignables" } else { "Actualiser les flux" });
-        let b = b.on_hover_text(if panne { "Voir lesquels" } else { self.lien.erreur.as_deref().unwrap_or("Actualiser (R)") });
+        let b = dessin::bouton(ui, re, Id::new("actualise"), if panne { tr("Voir les flux injoignables") } else { tr("Actualiser les flux") });
+        let b = b.on_hover_text(if panne { tr("Voir lesquels").into() } else { self.lien.erreur.as_deref().map_or(tr("Actualiser (R)").into(), erreur) });
         let c = if b.hovered() || !self.erreurs.is_empty() || self.lien.erreur.is_some() { p.ink } else { p.dim };
         ui.painter().text(re.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, etat, theme::mono(13.0), c);
         dessin::contour_focus(ui, p, &b, 6.0);
@@ -1466,10 +1471,10 @@ impl App {
             self.actualise(&ctx);
         }
         if !self.a_marquer().is_empty() {
-            let t = "Tout marquer lu";
+            let t = tr("Tout marquer lu");
             let l = dessin::largeur(ui, t, theme::mono(13.0));
             let z = Rect::from_min_size(pos2(re.right() + 10.0, y - 13.0), vec2(l + 12.0, 26.0));
-            let b = dessin::bouton(ui, z, Id::new("tout-lu"), "Tout marquer comme lu").on_hover_text("Marque lus tous les articles de la liste (Maj + A)");
+            let b = dessin::bouton(ui, z, Id::new("tout-lu"), tr("Tout marquer comme lu")).on_hover_text(tr("Marque lus tous les articles de la liste (Maj + A)"));
             ui.painter().text(z.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, t, theme::mono(13.0), if b.hovered() { p.ink } else { p.dim });
             dessin::contour_focus(ui, p, &b, 6.0);
             if b.clicked() {
@@ -1477,7 +1482,7 @@ impl App {
             }
         }
 
-        for (i, nom) in ["Fermer", "Agrandir", "Réduire"].into_iter().enumerate() {
+        for (i, nom) in [tr("Fermer"), tr("Agrandir"), tr("Réduire")].into_iter().enumerate() {
             let c = pos2(r.right() - 26.0 - i as f32 * 34.0, y);
             let b = dessin::bouton(ui, Rect::from_center_size(c, vec2(28.0, 28.0)), Id::new(nom), nom);
             ui.painter().circle_filled(c, 13.0, if b.hovered() { p.survol } else { p.key });
@@ -1502,13 +1507,13 @@ impl App {
         }
         if let Some(m) = self.maj.as_ref().filter(|_| self.message.is_none()) {
             let police = theme::sans(14.0);
-            let mot = if m.en_cours { "Téléchargement…" } else { "Mettre à jour" };
+            let mot = if m.en_cours { tr("Téléchargement…") } else { tr("Mettre à jour") };
             let l = dessin::largeur(ui, mot, police.clone()) + 26.0;
             let z = Rect::from_min_size(pos2(r.right() - 120.0 - l, y - 14.0), vec2(l, 28.0));
-            let texte = format!("Version {} disponible", m.neuve.version);
+            let texte = f!("Version {} disponible", m.neuve.version);
             ui.painter().text(pos2(z.left() - 12.0, y), Align2::RIGHT_CENTER, texte, police.clone(), p.dim);
             let b = dessin::pilule_dans(ui, p, z, Id::new("maj"), mot, police, !m.en_cours, true);
-            if b.on_hover_text("Télécharge la nouvelle version, l’installe et rouvre DotReader").clicked() {
+            if b.on_hover_text(tr("Télécharge la nouvelle version, l’installe et rouvre DotReader")).clicked() {
                 self.met_a_jour(&ctx);
             }
         }
@@ -1524,16 +1529,18 @@ impl App {
             return;
         }
         ui.ctx().request_repaint_after(Duration::from_secs_f64((m.fin - t).max(0.02)));
+        // « annuler » un geste déjà fait : un autre mot que « Cancel » en anglais
+        let defaire = if langue::courante() == Langue::Fr { "Annuler" } else { tr("Défaire") };
         let g = dessin::texte(ui, &m.texte, theme::sans(15.0), p.body, 320.0, 1);
-        let plus = if m.annule.is_some() { dessin::largeur(ui, "Annuler", theme::gras(15.0)) + 18.0 } else { 0.0 };
+        let plus = if m.annule.is_some() { dessin::largeur(ui, defaire, theme::gras(15.0)) + 18.0 } else { 0.0 };
         let b = Rect::from_center_size(pos2(r.center().x, r.center().y + 1.0), vec2(g.size().x + 36.0 + plus, 34.0));
         ui.painter().rect_filled(b, 17.0, p.ink);
         ui.painter().galley(pos2(b.left() + 18.0, b.center().y - g.size().y / 2.0), g, p.body);
         if plus > 0.0 {
             let z = Rect::from_min_max(pos2(b.right() - plus - 10.0, b.top()), b.max);
-            let rep = dessin::bouton(ui, z, Id::new("annule"), "Annuler");
+            let rep = dessin::bouton(ui, z, Id::new("annule"), defaire);
             let d = pos2(b.right() - 18.0, b.center().y);
-            let mot = ui.painter().text(d, Align2::RIGHT_CENTER, "Annuler", theme::gras(15.0), p.body);
+            let mot = ui.painter().text(d, Align2::RIGHT_CENTER, defaire, theme::gras(15.0), p.body);
             ui.painter().line_segment([mot.left_bottom(), mot.right_bottom()], Stroke::new(2.0_f32, p.accent));
             if rep.clicked() {
                 if let Some(x) = self.message.take().and_then(|m| m.annule) {
@@ -1556,8 +1563,8 @@ impl App {
         let total = self.abos.flux.iter().filter_map(|f| non_lus.get(f.url.as_str())).sum();
         let sauves = self.articles.iter().filter(|a| self.abos.sauvegardes.contains(&a.id)).count();
         let mut lignes = vec![
-            (Choix::Tous, "Tous les flux".to_string(), total, None, None),
-            (Choix::Sauvegardes, "À lire plus tard".to_string(), sauves, None, None),
+            (Choix::Tous, tr("Tous les flux").to_string(), total, None, None),
+            (Choix::Sauvegardes, tr("À lire plus tard").to_string(), sauves, None, None),
         ];
         let non_lus = |f: &Flux| non_lus.get(f.url.as_str()).copied().unwrap_or(0);
         // un flux sans rien à montrer est caché, sauf celui qui est choisi ; « Gérer les flux » les montre tous
@@ -1603,7 +1610,7 @@ impl App {
                 let marge = if ouvert.is_some() { 30.0 } else { 12.0 };
                 if let (Choix::Dossier(d), Some(o)) = (&c, ouvert) {
                     let z = Rect::from_min_size(l.min, vec2(28.0, l.height()));
-                    let t = if o { "Replier" } else { "Déplier" };
+                    let t = if o { tr("Replier") } else { tr("Déplier") };
                     let f = dessin::bouton(ui, z, id.with("plie"), &format!("{t} {nom}")).on_hover_text(t);
                     dessin::chevron(ui, pos2(l.left() + 17.0, l.center().y), o, if on || f.hovered() { encre } else { p.dim });
                     dessin::contour_focus(ui, p, &f, 8.0);
@@ -1620,7 +1627,7 @@ impl App {
                     ui.painter().text(d, Align2::RIGHT_CENTER, compte.to_string(), theme::mono(12.0), if on { p.body } else { p.dim });
                 }
                 if let Some(e) = erreur {
-                    rep = rep.on_hover_text(e);
+                    rep = rep.on_hover_text(langue::erreur(&e));
                 }
                 dessin::contour_focus(ui, p, &rep, h / 2.0);
                 if rep.clicked() {
@@ -1644,11 +1651,11 @@ impl App {
             self.sale_reg = true;
         }
         let b = |n: f32| Rect::from_min_size(pos2(r.left(), r.bottom() - n), vec2(r.width(), 36.0));
-        if dessin::pilule_dans(ui, p, b(124.0), Id::new("ajouter"), "Ajouter un flux", theme::sans(15.0), false, false).clicked() {
+        if dessin::pilule_dans(ui, p, b(124.0), Id::new("ajouter"), tr("Ajouter un flux"), theme::sans(15.0), false, false).clicked() {
             self.ajout = Some(Ajout { debut: true, ..Default::default() });
         }
         let gere = self.page == Page::Flux;
-        let rep = dessin::pilule_dans(ui, p, b(80.0), Id::new("gerer"), "Gérer les flux", theme::sans(15.0), gere, false);
+        let rep = dessin::pilule_dans(ui, p, b(80.0), Id::new("gerer"), tr("Gérer les flux"), theme::sans(15.0), gere, false);
         if rep.clicked() {
             self.page = if gere { Page::Lecture } else { Page::Flux };
             self.renomme = None;
@@ -1656,10 +1663,10 @@ impl App {
         }
         let morts = self.santes().iter().filter(|s| s.mort()).count();
         if morts > 0 && (rep.hovered() || rep.has_focus()) {
-            let t = if morts == 1 { "1 mort".to_string() } else { format!("{morts} morts") };
+            let t = if morts == 1 { tr("1 mort").to_string() } else { f!("{} morts", morts) };
             ui.painter().text(b(80.0).right_center() - vec2(14.0, 0.0), Align2::RIGHT_CENTER, t, theme::mono(12.0), if gere { p.body } else { p.accent_texte });
         }
-        if dessin::pilule_dans(ui, p, b(36.0), Id::new("reglages"), "Réglages", theme::sans(15.0), self.page == Page::Reglages, false).clicked() {
+        if dessin::pilule_dans(ui, p, b(36.0), Id::new("reglages"), tr("Réglages"), theme::sans(15.0), self.page == Page::Reglages, false).clicked() {
             self.page = if self.page == Page::Reglages { Page::Lecture } else { Page::Reglages };
             self.copies = None;
             self.a_confirmer = None;
@@ -1680,11 +1687,11 @@ impl App {
         let mut u = enfant(ui, r, "articles");
         if v.is_empty() {
             let t = match self.choix {
-                Choix::Sauvegardes => "Rien à lire plus tard. Survole un article et clique sur le marque-page, ou appuie sur S pendant la lecture.",
-                _ if self.abos.flux.is_empty() => "Aucun flux. Colle l’adresse d’un site avec « Ajouter un flux ».",
-                _ if !self.en_cours.is_empty() => "Chargement des articles…",
-                _ if self.articles.iter().any(|a| self.caches.contains(&a.id)) => "Tout est lu.",
-                _ => "Aucun article pour l’instant.",
+                Choix::Sauvegardes => tr("Rien à lire plus tard. Survole un article et clique sur le marque-page, ou appuie sur S pendant la lecture."),
+                _ if self.abos.flux.is_empty() => tr("Aucun flux. Colle l’adresse d’un site avec « Ajouter un flux »."),
+                _ if !self.en_cours.is_empty() => tr("Chargement des articles…"),
+                _ if self.articles.iter().any(|a| self.caches.contains(&a.id)) => tr("Tout est lu."),
+                _ => tr("Aucun article pour l’instant."),
             };
             let g = dessin::texte(ui, t, theme::sans(15.0), p.dim, r.width() - 40.0, 6);
             ui.painter().galley(r.min + vec2(22.0, 14.0), g, p.dim);
@@ -1762,7 +1769,7 @@ impl App {
                 let plus_tard = self.abos.sauvegardes.contains(&a.id);
                 if dessus {
                     let c = pos2(droite - 20.0, y2);
-                    let nom = if plus_tard { "Retirer de « À lire plus tard »" } else { "Lire plus tard" };
+                    let nom = if plus_tard { tr("Retirer de « À lire plus tard »") } else { tr("Lire plus tard") };
                     let m = dessin::bouton(ui, Rect::from_center_size(c, vec2(34.0, 26.0)), Id::new(("plus-tard", &a.id)), nom).on_hover_text(nom);
                     dessin::marque(ui, c, plus_tard, if plus_tard || m.hovered() { p.accent } else { p.dim });
                     if m.clicked() {
@@ -1812,7 +1819,7 @@ impl App {
             Page::Lecture => {}
         }
         let Some(a) = self.courant().cloned() else {
-            let t = "Choisis un article, ou appuie sur J pour lire le premier.";
+            let t = tr("Choisis un article, ou appuie sur J pour lire le premier.");
             ui.painter().text(r.center(), Align2::CENTER_CENTER, t, theme::sans(16.0), p.dim);
             return;
         };
@@ -1885,7 +1892,7 @@ impl App {
             let s = if self.blocs.is_empty() && attend {
                 lecture::Sortie::default()
             } else if self.blocs.is_empty() {
-                let g = dessin::texte(ui, "Le site ne donne que le titre. Ouvre l’original pour lire l’article.", theme::sans(16.0), p.dim, l, 4);
+                let g = dessin::texte(ui, tr("Le site ne donne que le titre. Ouvre l’original pour lire l’article."), theme::sans(16.0), p.dim, l, 4);
                 let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y), Sense::hover());
                 ui.painter().galley(z.min + vec2(x, 0.0), g, p.dim);
                 lecture::Sortie::default()
@@ -1963,9 +1970,9 @@ impl App {
         ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, p.line));
         let dans = Rect::from_min_size(r.min + vec2(16.0, 7.0), vec2(r.width() - 32.0, 32.0));
         let garde = self.abos.sauvegardes.contains(&a.id);
-        let ls = dessin::largeur(ui, "Plus tard", theme::sans(13.5)) + 33.0;
+        let ls = dessin::largeur(ui, tr("Plus tard"), theme::sans(13.5)) + 33.0;
         let lo = (dans.width() - 6.0 * COTE - ls - 7.0 * 6.0).clamp(54.0, 180.0);
-        let ouvrir = if lo < 125.0 { "Ouvrir" } else { "Ouvrir l’original" };
+        let ouvrir = if lo < 125.0 { tr("Ouvrir") } else { tr("Ouvrir l’original") };
         // au centre quand la fenêtre est plus large que les touches
         let mut x = dans.center().x - (6.0 * COTE + ls + lo + 7.0 * 6.0) / 2.0;
         let mut place = |l: f32| {
@@ -1974,32 +1981,32 @@ impl App {
             z
         };
         let ui = &*ui;
-        if dessin::touche(ui, p, place(COTE), "Article précédent", "Article précédent (K)", Signe::Haut, Ton::Normal, actif) {
+        if dessin::touche(ui, p, place(COTE), tr("Article précédent"), tr("Article précédent (K)"), Signe::Haut, Ton::Normal, actif) {
             self.avance(-1);
         }
-        if dessin::touche(ui, p, place(COTE), "Article suivant", "Article suivant (J)", Signe::Bas, Ton::Normal, actif) {
+        if dessin::touche(ui, p, place(COTE), tr("Article suivant"), tr("Article suivant (J)"), Signe::Bas, Ton::Normal, actif) {
             self.avance(1);
         }
-        if dessin::touche(ui, p, place(lo), "Ouvrir l’original", "Ouvrir dans le navigateur (Entrée)", Signe::Texte(ouvrir), Ton::Accent, actif) {
+        if dessin::touche(ui, p, place(lo), tr("Ouvrir l’original"), tr("Ouvrir dans le navigateur (Entrée)"), Signe::Texte(ouvrir), Ton::Accent, actif) {
             self.navigateur(&ctx, a.lien.clone());
         }
-        if dessin::touche(ui, p, place(ls), "Lire plus tard", "Lire plus tard, ou retirer (S)", Signe::Voyant("Plus tard", garde), Ton::Normal, actif) {
+        if dessin::touche(ui, p, place(ls), tr("Lire plus tard"), tr("Lire plus tard, ou retirer (S)"), Signe::Voyant(tr("Plus tard"), garde), Ton::Normal, actif) {
             self.sauvegarde(&ctx);
         }
         let non_lu = !self.abos.lus.contains_key(&a.id);
-        let bulle = if non_lu { "Marquer comme lu (U)" } else { "Remettre en non lu (U)" };
-        if dessin::touche(ui, p, place(COTE), "Non lu", bulle, Signe::Point(non_lu), Ton::Normal, actif) {
+        let bulle = if non_lu { tr("Marquer comme lu (U)") } else { tr("Remettre en non lu (U)") };
+        if dessin::touche(ui, p, place(COTE), tr("Non lu"), bulle, Signe::Point(non_lu), Ton::Normal, actif) {
             self.bascule_lu(&ctx);
         }
-        if dessin::touche(ui, p, place(COTE), "Exporter", "Exporter en Markdown (E)", Signe::Exporte, Ton::Normal, actif) {
+        if dessin::touche(ui, p, place(COTE), tr("Exporter"), tr("Exporter en Markdown (E)"), Signe::Exporte, Ton::Normal, actif) {
             self.a_exporter = Some(a.id.clone());
         }
         let ton = if self.tiroir { Ton::Enfonce } else { Ton::Normal };
-        if dessin::touche(ui, p, place(COTE), "Confort de lecture", "Confort de lecture (A)", Signe::Texte("Aa"), ton, actif) {
+        if dessin::touche(ui, p, place(COTE), tr("Confort de lecture"), tr("Confort de lecture (A)"), Signe::Texte("Aa"), ton, actif) {
             self.tiroir = !self.tiroir;
         }
         let ton = if self.seul { Ton::Enfonce } else { Ton::Normal };
-        if dessin::touche(ui, p, place(COTE), "Lecture seule", "Lecture seule (F)", Signe::Cadre, ton, actif) {
+        if dessin::touche(ui, p, place(COTE), tr("Lecture seule"), tr("Lecture seule (F)"), Signe::Cadre, ton, actif) {
             self.seul = !self.seul;
         }
     }
@@ -2017,46 +2024,46 @@ impl App {
             y += 40.0;
         };
         let reg = &mut self.reg;
-        rangee(ui, "Police", &mut |ui| {
-            for (v, n) in [(Police::Technique, "Technique"), (Police::Livre, "Livre"), (Police::Lisible, "Lisible")] {
+        rangee(ui, tr("Police"), &mut |ui| {
+            for (v, n) in [(Police::Technique, tr("Technique")), (Police::Livre, tr("Livre")), (Police::Lisible, tr("Lisible"))] {
                 if dessin::pilule(ui, p, n, theme::lecture(v, false, 15.0), reg.police == v).clicked() {
                     reg.police = v;
                 }
             }
         });
-        rangee(ui, "Taille du texte", &mut |ui| {
-            if dessin::pilule(ui, p, "−", theme::sans(16.0), false).on_hover_text("Réduire (−)").clicked() {
+        rangee(ui, tr("Taille du texte"), &mut |ui| {
+            if dessin::pilule(ui, p, "−", theme::sans(16.0), false).on_hover_text(tr("Réduire (−)")).clicked() {
                 reg.zoom(-1.0);
             }
             let (z, _) = ui.allocate_exact_size(vec2(54.0, 34.0), Sense::hover());
             ui.painter().text(z.center(), Align2::CENTER_CENTER, format!("{} px", reg.taille), theme::mono(14.0), p.ink);
             ui.add_space(6.0);
-            if dessin::pilule(ui, p, "+", theme::sans(16.0), false).on_hover_text("Agrandir (+)").clicked() {
+            if dessin::pilule(ui, p, "+", theme::sans(16.0), false).on_hover_text(tr("Agrandir (+)")).clicked() {
                 reg.zoom(1.0);
             }
         });
-        rangee(ui, "Interligne", &mut |ui| {
-            for (v, n) in [(1.4, "Serré"), (1.6, "Normal"), (1.85, "Aéré")] {
+        rangee(ui, tr("Interligne"), &mut |ui| {
+            for (v, n) in [(1.4, tr("Serré")), (1.6, tr("Normal")), (1.85, tr("Aéré"))] {
                 if dessin::pilule(ui, p, n, theme::sans(15.0), (reg.interligne - v).abs() < 0.01).clicked() {
                     reg.interligne = v;
                 }
             }
         });
-        rangee(ui, "Largeur du texte", &mut |ui| {
-            for (v, n) in [(460.0, "Étroite"), (560.0, "Normale"), (760.0, "Large")] {
+        rangee(ui, tr("Largeur du texte"), &mut |ui| {
+            for (v, n) in [(460.0, tr("Étroite")), (560.0, tr("Normale")), (760.0, tr("Large"))] {
                 if dessin::pilule(ui, p, n, theme::sans(15.0), reg.largeur == v).clicked() {
                     reg.largeur = v;
                 }
             }
         });
-        rangee(ui, "Densité des listes", &mut |ui| {
-            for (v, n) in [(Densite::Compacte, "Compacte"), (Densite::Normale, "Normale"), (Densite::Aeree, "Aérée")] {
+        rangee(ui, tr("Densité des listes"), &mut |ui| {
+            for (v, n) in [(Densite::Compacte, tr("Compacte")), (Densite::Normale, tr("Normale")), (Densite::Aeree, tr("Aérée"))] {
                 if dessin::pilule(ui, p, n, theme::sans(15.0), reg.densite == v).clicked() {
                     reg.densite = v;
                 }
             }
         });
-        let t = "Rétablir les réglages d’origine";
+        let t = tr("Rétablir les réglages d’origine");
         let z = Rect::from_min_size(pos2(r.left() + 150.0, y), vec2(dessin::largeur(ui, t, theme::sans(14.5)), 24.0));
         let rep = dessin::bouton(ui, z, Id::new("retablir"), t);
         let c = if rep.hovered() { p.ink } else { p.dim };
@@ -2113,7 +2120,7 @@ impl App {
             let x = (dispo - l) / 2.0;
             ui.add_space(34.0);
             let (z, _) = ui.allocate_exact_size(vec2(dispo, 36.0), Sense::hover());
-            ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, "Gérer les flux", theme::gras(29.0), p.ink);
+            ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, tr("Gérer les flux"), theme::gras(29.0), p.ink);
             let mut d = z.left() + x + l;
             let mut action = |ui: &Ui, nom: &str, bulle: &str| {
                 let l = dessin::largeur(ui, nom, theme::sans(15.0)) + 28.0;
@@ -2121,10 +2128,10 @@ impl App {
                 d -= l + 6.0;
                 dessin::pilule_dans(ui, p, b, Id::new(nom), nom, theme::sans(15.0), false, true).on_hover_text(bulle).clicked()
             };
-            if !self.abos.flux.is_empty() && action(ui, "Exporter", "Enregistrer la liste dans un fichier OPML") {
+            if !self.abos.flux.is_empty() && action(ui, tr("Exporter"), tr("Enregistrer la liste dans un fichier OPML")) {
                 faire = Some(Faire::Exporte);
             }
-            if action(ui, "Importer", "Ajouter les flux d’un fichier OPML") {
+            if action(ui, tr("Importer"), tr("Ajouter les flux d’un fichier OPML")) {
                 faire = Some(Faire::Importe);
             }
             ui.add_space(18.0);
@@ -2132,7 +2139,7 @@ impl App {
             let z = Rect::from_min_size(z.min + vec2(x, 0.0), vec2(l, 34.0));
             let mut u = ui.new_child(UiBuilder::new().id_salt("filtres").max_rect(z).layout(egui::Layout::left_to_right(egui::Align::Center)));
             let pannes = self.abos.flux.iter().filter(|f| self.erreurs.contains_key(&f.url)).count();
-            for (v, nom, n) in [(Filtre::Tous, "Tous", santes.len()), (Filtre::EnPanne, "En panne", pannes), (Filtre::Morts, "Morts", morts)] {
+            for (v, nom, n) in [(Filtre::Tous, tr("Tous"), santes.len()), (Filtre::EnPanne, tr("En panne"), pannes), (Filtre::Morts, tr("Morts"), morts)] {
                 if v == Filtre::EnPanne && n == 0 && self.filtre != v {
                     continue;
                 }
@@ -2140,7 +2147,7 @@ impl App {
                     self.filtre = v;
                 }
             }
-            if self.filtre == Filtre::EnPanne && pannes > 1 && self.en_cours.is_empty() && dessin::pilule(&mut u, p, "Tout réessayer", theme::sans(15.0), false).clicked() {
+            if self.filtre == Filtre::EnPanne && pannes > 1 && self.en_cours.is_empty() && dessin::pilule(&mut u, p, tr("Tout réessayer"), theme::sans(15.0), false).clicked() {
                 faire = Some(Faire::ReessaieTout);
             }
             ui.add_space(14.0);
@@ -2150,11 +2157,11 @@ impl App {
                 ui.painter().galley(z.min + vec2(x, 0.0), g, p.dim);
             };
             if self.abos.flux.is_empty() {
-                note(ui, "Aucun flux. Colle l’adresse d’un site avec « Ajouter un flux », ou importe une liste existante.");
+                note(ui, tr("Aucun flux. Colle l’adresse d’un site avec « Ajouter un flux », ou importe une liste existante."));
             } else if self.filtre == Filtre::EnPanne {
-                note(ui, if pannes == 0 { "Aucun flux en panne : tous ont répondu." } else { "Ces flux n’ont pas répondu à la dernière actualisation. C’est souvent passager." });
+                note(ui, if pannes == 0 { tr("Aucun flux en panne : tous ont répondu.") } else { tr("Ces flux n’ont pas répondu à la dernière actualisation. C’est souvent passager.") });
             } else if self.filtre == Filtre::Morts {
-                note(ui, if morts == 0 { "Aucun flux mort : tous répondent et publient encore." } else { "Ces flux ne répondent plus depuis 3 jours, n’existent plus, ou n’ont rien publié depuis 6 mois." });
+                note(ui, if morts == 0 { tr("Aucun flux mort : tous répondent et publient encore.") } else { tr("Ces flux ne répondent plus depuis 3 jours, n’existent plus, ou n’ont rien publié depuis 6 mois.") });
             }
             let dossiers = self.abos.dossiers();
             let meme = |i: usize, j: usize| self.abos.flux.get(j).is_some_and(|f| f.dossier == self.abos.flux[i].dossier);
@@ -2189,17 +2196,17 @@ impl App {
                             d -= l + 6.0;
                             dessin::pilule_dans(ui, p, b, id.with(nom), nom, theme::sans(14.0), false, true)
                         };
-                        if pil("Supprimer").on_hover_text("Ses flux restent dans la liste").clicked() {
+                        if pil(tr("Supprimer")).on_hover_text(tr("Ses flux restent dans la liste")).clicked() {
                             faire = Some(Faire::Defait(nom.clone()));
                         }
-                        if pil("Renommer").clicked() {
+                        if pil(tr("Renommer")).clicked() {
                             faire = Some(Faire::Commence(cle_dossier(nom), nom.clone()));
                         }
                         let n = dossiers.iter().position(|d| d == nom).unwrap_or(0);
-                        if dessin::fleche(ui, p, pos2(d - 15.0, y), id.with("bas"), "Descendre le dossier", false, n + 1 < dossiers.len()) {
+                        if dessin::fleche(ui, p, pos2(d - 15.0, y), id.with("bas"), tr("Descendre le dossier"), false, n + 1 < dossiers.len()) {
                             faire = Some(Faire::Dossier(nom.clone(), false));
                         }
-                        if dessin::fleche(ui, p, pos2(d - 47.0, y), id.with("haut"), "Monter le dossier", true, n > 0) {
+                        if dessin::fleche(ui, p, pos2(d - 47.0, y), id.with("haut"), tr("Monter le dossier"), true, n > 0) {
                             faire = Some(Faire::Dossier(nom.clone(), true));
                         }
                         let g = dessin::texte(ui, nom, theme::gras(20.0), p.ink, d - 80.0 - z.left(), 1);
@@ -2215,23 +2222,23 @@ impl App {
                 let attend = self.en_cours.contains(&f.url);
                 let (non_lus, dernier) = comptes.get(f.url.as_str()).map_or((0, None), |c| (c.0, Some(c.1)));
                 let etat = match s {
-                    _ if attend => "Actualisation…".to_string(),
+                    _ if attend => tr("Actualisation…").to_string(),
                     // toutes les erreurs du moment, même quand la connexion seule est en cause
-                    Sante::Inconnue | Sante::Actif if erreur.is_some() => format!("Ne répond pas. {}", erreur.map_or("", |e| e)),
-                    Sante::Inconnue => "Pas encore lu".into(),
+                    Sante::Inconnue | Sante::Actif if erreur.is_some() => f!("Ne répond pas. {}", erreur.map_or(String::new(), |e| langue::erreur(e))),
+                    Sante::Inconnue => tr("Pas encore lu").into(),
                     Sante::Actif => {
                         let n = match non_lus {
-                            0 => "tout est lu".into(),
-                            1 => "1 non lu".into(),
-                            n => format!("{n} non lus"),
+                            0 => tr("tout est lu").into(),
+                            1 => tr("1 non lu").into(),
+                            n => f!("{} non lus", n),
                         };
-                        format!("Dernier article il y a {}, {n}", suivi::duree(t - dernier.unwrap_or(t)))
+                        f!("Dernier article il y a {}, {}", suivi::duree(t - dernier.unwrap_or(t)), n)
                     }
-                    Sante::Panne(e) => format!("Ne répond pas. {e}"),
-                    Sante::NeRepondPlus(d, e) if t - d >= 86_400 => format!("Ne répond plus depuis {}. {e}", suivi::duree(t - d)),
-                    Sante::NeRepondPlus(_, e) => format!("N’existe plus à cette adresse. {e}"),
-                    Sante::Silencieux(Some(d)) => format!("Rien publié depuis {}", suivi::duree(t - d)),
-                    Sante::Silencieux(None) => "Ce flux est vide".into(),
+                    Sante::Panne(e) => f!("Ne répond pas. {}", langue::erreur(&e)),
+                    Sante::NeRepondPlus(d, e) if t - d >= 86_400 => f!("Ne répond plus depuis {}. {}", suivi::duree(t - d), langue::erreur(&e)),
+                    Sante::NeRepondPlus(_, e) => f!("N’existe plus à cette adresse. {}", langue::erreur(&e)),
+                    Sante::Silencieux(Some(d)) => f!("Rien publié depuis {}", suivi::duree(t - d)),
+                    Sante::Silencieux(None) => tr("Ce flux est vide").into(),
                 };
                 let souci = !attend && (s.mort() || erreur.is_some() || matches!(s, Sante::Panne(_)));
 
@@ -2253,23 +2260,23 @@ impl App {
                     d -= l + 6.0;
                     dessin::pilule_dans(ui, p, b, id.with(nom), nom, theme::sans(14.0), plein, true).clicked()
                 };
-                if pil(ui, "Supprimer", false) {
+                if pil(ui, tr("Supprimer"), false) {
                     faire = Some(Faire::Supprime(f.url.clone()));
                 }
-                if self.filtre == Filtre::Tous && pil(ui, "Ranger", false) {
+                if self.filtre == Filtre::Tous && pil(ui, tr("Ranger"), false) {
                     faire = Some(Faire::Range(f.url.clone()));
                 }
-                if pil(ui, "Renommer", false) {
+                if pil(ui, tr("Renommer"), false) {
                     faire = Some(Faire::Commence(f.url.clone(), f.titre.clone()));
                 }
-                if souci && !matches!(s, Sante::Silencieux(_)) && pil(ui, "Réessayer", false) {
+                if souci && !matches!(s, Sante::Silencieux(_)) && pil(ui, tr("Réessayer"), false) {
                     faire = Some(Faire::Reessaie(f.url.clone()));
                 }
                 if self.filtre == Filtre::Tous {
-                    if dessin::fleche(ui, p, pos2(d - 15.0, y), id.with("bas"), "Descendre", false, meme(i, i + 1)) {
+                    if dessin::fleche(ui, p, pos2(d - 15.0, y), id.with("bas"), tr("Descendre"), false, meme(i, i + 1)) {
                         faire = Some(Faire::Descend(i));
                     }
-                    if dessin::fleche(ui, p, pos2(d - 47.0, y), id.with("haut"), "Monter", true, i > 0 && meme(i, i - 1)) {
+                    if dessin::fleche(ui, p, pos2(d - 47.0, y), id.with("haut"), tr("Monter"), true, i > 0 && meme(i, i - 1)) {
                         faire = Some(Faire::Monte(i));
                     }
                     d -= 70.0;
@@ -2338,7 +2345,7 @@ impl App {
             let x = (dispo - l) / 2.0;
             ui.add_space(34.0);
             let (z, _) = ui.allocate_exact_size(vec2(dispo, 36.0), Sense::hover());
-            ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, "Réglages", theme::gras(29.0), p.ink);
+            ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, tr("Réglages"), theme::gras(29.0), p.ink);
             let version = concat!("DotReader ", env!("CARGO_PKG_VERSION"));
             ui.painter().text(z.left_center() + vec2(x + l, 2.0), Align2::RIGHT_CENTER, version, theme::sans(13.5), p.dim);
             ui.add_space(22.0);
@@ -2352,23 +2359,31 @@ impl App {
                 f(&mut u);
             };
             let reg = &mut self.reg;
-            rangee(ui, "Thème", &mut |ui| {
-                for (v, n) in [(Theme::Sombre, "Sombre corail"), (Theme::Clair, "Clair orange")] {
+            rangee(ui, tr("Thème"), &mut |ui| {
+                for (v, n) in [(Theme::Sombre, tr("Sombre corail")), (Theme::Clair, tr("Clair orange"))] {
                     if dessin::pilule(ui, p, n, theme::sans(15.0), reg.theme == v).clicked() {
                         reg.theme = v;
                     }
                 }
             });
-            rangee(ui, "Actualiser toutes les", &mut |ui| {
-                for (v, n) in [(15, "15 min"), (30, "30 min"), (60, "1 h")] {
+            rangee(ui, tr("Langue"), &mut |ui| {
+                for (v, n) in Langue::TOUTES {
+                    if dessin::pilule(ui, p, n, theme::sans(15.0), langue::courante() == v).clicked() {
+                        reg.langue = Some(v);
+                        langue::choisit(reg.langue);
+                    }
+                }
+            });
+            rangee(ui, tr("Actualiser toutes les"), &mut |ui| {
+                for (v, n) in [(15, tr("15 min")), (30, tr("30 min")), (60, tr("1 h"))] {
                     if dessin::pilule(ui, p, n, theme::sans(15.0), reg.minutes == v).clicked() {
                         reg.minutes = v;
                     }
                 }
             });
             if maj::possible() {
-                rangee(ui, "Nouvelles versions", &mut |ui| {
-                    for (v, n) in [(true, "Signalées"), (false, "Ignorées")] {
+                rangee(ui, tr("Nouvelles versions"), &mut |ui| {
+                    for (v, n) in [(true, tr("Signalées")), (false, tr("Ignorées"))] {
                         if dessin::pilule(ui, p, n, theme::sans(15.0), reg.cherche_versions == v).clicked() {
                             reg.cherche_versions = v;
                         }
@@ -2376,7 +2391,7 @@ impl App {
                 });
             }
             let relie = reg.synchro.as_ref().map(|c| c.service());
-            rangee(ui, "Synchronisation", &mut |ui| {
+            rangee(ui, tr("Synchronisation"), &mut |ui| {
                 let Some(service) = relie else {
                     for s in Service::TOUS {
                         if dessin::pilule(ui, p, s.nom(), theme::sans(15.0), false).clicked() {
@@ -2385,46 +2400,46 @@ impl App {
                     }
                     return;
                 };
-                if dessin::pilule(ui, p, "Synchroniser", theme::sans(15.0), false).clicked() && !en_cours {
+                if dessin::pilule(ui, p, tr("Synchroniser"), theme::sans(15.0), false).clicked() && !en_cours {
                     geste = Some(Geste::Synchroniser);
                 }
-                if rate && dessin::pilule(ui, p, "Reconnecter", theme::sans(15.0), false).clicked() {
+                if rate && dessin::pilule(ui, p, tr("Reconnecter"), theme::sans(15.0), false).clicked() {
                     geste = Some(Geste::Relier(service));
                 }
-                if dessin::pilule(ui, p, "Déconnecter", theme::sans(15.0), false).clicked() {
+                if dessin::pilule(ui, p, tr("Déconnecter"), theme::sans(15.0), false).clicked() {
                     geste = Some(Geste::Delier);
                 }
             });
             let g = dessin::texte(ui, &etat, theme::sans(13.5), p.dim, l - 170.0, 3);
             let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 14.0), Sense::hover());
             ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
-            rangee(ui, "Images des articles", &mut |ui| {
-                for (v, n) in [(true, "Affichées"), (false, "Masquées")] {
+            rangee(ui, tr("Images des articles"), &mut |ui| {
+                for (v, n) in [(true, tr("Affichées")), (false, tr("Masquées"))] {
                     if dessin::pilule(ui, p, n, theme::sans(15.0), reg.images == v).clicked() {
                         reg.images = v;
                     }
                 }
             });
-            rangee(ui, "Vignettes des listes", &mut |ui| {
-                for (v, n) in [(true, "Affichées"), (false, "Masquées")] {
+            rangee(ui, tr("Vignettes des listes"), &mut |ui| {
+                for (v, n) in [(true, tr("Affichées")), (false, tr("Masquées"))] {
                     if dessin::pilule(ui, p, n, theme::sans(15.0), reg.vignettes == v).clicked() {
                         reg.vignettes = v;
                     }
                 }
             });
-            rangee(ui, "Articles lus", &mut |ui| {
-                for (v, n) in [(false, "Masqués"), (true, "Affichés")] {
+            rangee(ui, tr("Articles lus"), &mut |ui| {
+                for (v, n) in [(false, tr("Masqués")), (true, tr("Affichés"))] {
                     if dessin::pilule(ui, p, n, theme::sans(15.0), reg.montre_lus == v).clicked() {
                         reg.montre_lus = v;
                     }
                 }
             });
-            rangee(ui, "Mots masqués", &mut |ui| {
+            rangee(ui, tr("Mots masqués"), &mut |ui| {
                 let (c, _) = ui.allocate_exact_size(vec2(260.0, 36.0), Sense::hover());
                 ui.painter().rect(c, 8.0, p.key, Stroke::new(1.0_f32, p.line));
                 let champ = egui::TextEdit::singleline(&mut self.mot_saisi)
                     .id(Id::new("mot-masque"))
-                    .hint_text(egui::RichText::new("bon plan, horoscope").color(p.dim))
+                    .hint_text(egui::RichText::new(tr("bon plan, horoscope")).color(p.dim))
                     .font(theme::sans(15.0))
                     .text_color(p.ink)
                     .char_limit(200)
@@ -2432,7 +2447,7 @@ impl App {
                 let rep = ui.new_child(UiBuilder::new().max_rect(c)).put(c.shrink2(vec2(12.0, 8.0)), champ);
                 let entree = rep.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 ui.add_space(6.0);
-                if dessin::pilule(ui, p, "Ajouter", theme::sans(15.0), false).clicked() || entree {
+                if dessin::pilule(ui, p, tr("Ajouter"), theme::sans(15.0), false).clicked() || entree {
                     masque::ajoute(&mut reg.mots, &std::mem::take(&mut self.mot_saisi));
                     if entree {
                         rep.request_focus();
@@ -2450,7 +2465,7 @@ impl App {
                 }
                 let b = Rect::from_min_size(ligne.unwrap_or(Rect::NOTHING).min + vec2(x + 170.0 + dx, 0.0), vec2(lm, 30.0));
                 dx += lm + 6.0;
-                let rep = dessin::pilule_dans(ui, p, b, Id::new(("mot", m)), "", theme::sans(14.0), false, true).on_hover_text("Ne plus masquer");
+                let rep = dessin::pilule_dans(ui, p, b, Id::new(("mot", m)), "", theme::sans(14.0), false, true).on_hover_text(tr("Ne plus masquer"));
                 ui.painter().galley(pos2(b.left() + 14.0, b.center().y - g.size().y / 2.0), g, p.ink);
                 dessin::croix(ui, pos2(b.right() - 17.0, b.center().y), 3.5, Stroke::new(1.4_f32, p.dim));
                 if rep.clicked() {
@@ -2461,38 +2476,38 @@ impl App {
                 reg.mots.remove(i);
             }
             let t = match self.masques.as_ref().map_or(0, |m| m.len()) {
-                _ if reg.mots.is_empty() => "Les articles dont le titre contient ces mots n’apparaissent plus, sauf dans « À lire plus tard ».".into(),
-                0 => "Aucun article masqué en ce moment.".to_string(),
-                1 => "1 article masqué en ce moment.".into(),
-                n => format!("{n} articles masqués en ce moment."),
+                _ if reg.mots.is_empty() => tr("Les articles dont le titre contient ces mots n’apparaissent plus, sauf dans « À lire plus tard ».").into(),
+                0 => tr("Aucun article masqué en ce moment.").to_string(),
+                1 => tr("1 article masqué en ce moment.").into(),
+                n => f!("{} articles masqués en ce moment.", n),
             };
             let g = dessin::texte(ui, &t, theme::sans(13.5), p.dim, l - 170.0, 3);
             let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 14.0), Sense::hover());
             ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
             let notes = reg.notes.clone();
-            rangee(ui, "Articles exportés", &mut |ui| {
-                let mot = if notes.is_some() { "Changer de dossier" } else { "Choisir un dossier" };
+            rangee(ui, tr("Articles exportés"), &mut |ui| {
+                let mot = if notes.is_some() { tr("Changer de dossier") } else { tr("Choisir un dossier") };
                 if dessin::pilule(ui, p, mot, theme::sans(15.0), false).clicked() {
                     geste = Some(Geste::Notes);
                 }
             });
-            let t = notes.map_or("Le dossier sera demandé au premier export. Par exemple, un dossier de ton coffre Obsidian.".into(), |d| format!("Notes Markdown rangées dans {}", d.display()));
+            let t = notes.map_or(tr("Le dossier sera demandé au premier export. Par exemple, un dossier de ton coffre Obsidian.").into(), |d| f!("Notes Markdown rangées dans {}", d.display()));
             let g = dessin::texte(ui, &t, theme::sans(13.5), p.dim, l - 170.0, 3);
             let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 14.0), Sense::hover());
             ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
             let choisi = reg.copies.is_some();
-            rangee(ui, "Copies de sécurité", &mut |ui| {
-                if dessin::pilule(ui, p, "Copier maintenant", theme::sans(15.0), false).clicked() {
+            rangee(ui, tr("Copies de sécurité"), &mut |ui| {
+                if dessin::pilule(ui, p, tr("Copier maintenant"), theme::sans(15.0), false).clicked() {
                     geste = Some(Geste::Copier);
                 }
-                if dessin::pilule(ui, p, "Changer de dossier", theme::sans(15.0), false).clicked() {
+                if dessin::pilule(ui, p, tr("Changer de dossier"), theme::sans(15.0), false).clicked() {
                     geste = Some(Geste::Choisir);
                 }
-                if choisi && dessin::pilule(ui, p, "Par défaut", theme::sans(15.0), false).clicked() {
+                if choisi && dessin::pilule(ui, p, tr("Par défaut"), theme::sans(15.0), false).clicked() {
                     geste = Some(Geste::ParDefaut);
                 }
             });
-            let t = format!("Une copie par jour, les 10 dernières sont gardées dans {}", dossier.display());
+            let t = f!("Une copie par jour, les 10 dernières sont gardées dans {}", dossier.display());
             let g = dessin::texte(ui, &t, theme::sans(13.5), p.dim, l - 170.0, 3);
             let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 8.0), Sense::hover());
             ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
@@ -2501,10 +2516,10 @@ impl App {
                 let (z, _) = ui.allocate_exact_size(vec2(dispo, 42.0), Sense::hover());
                 let z = Rect::from_min_size(z.min + vec2(x + 170.0, 0.0), vec2(l - 170.0, 42.0));
                 let confirme = self.a_confirmer.as_ref() == Some(&c.chemin);
-                let mot = if confirme { "Confirmer" } else { "Restaurer" };
+                let mot = if confirme { tr("Confirmer") } else { tr("Restaurer") };
                 let lb = dessin::largeur(ui, mot, theme::sans(14.0)) + 26.0;
                 let b = Rect::from_min_size(pos2(z.right() - lb, z.center().y - 15.0), vec2(lb, 30.0));
-                let mut d = format!("{} flux, {} à lire plus tard", c.flux, c.sauvegardes);
+                let mut d = f!("{} flux, {} à lire plus tard", c.flux, c.sauvegardes);
                 if c.machine != ici {
                     d = format!("{}, {d}", c.machine);
                 }
@@ -2519,22 +2534,22 @@ impl App {
             }
             ui.add_space(34.0);
             let (z, _) = ui.allocate_exact_size(vec2(dispo, 26.0), Sense::hover());
-            ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, "Raccourcis", theme::gras(20.0), p.ink);
+            ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, tr("Raccourcis"), theme::gras(20.0), p.ink);
             ui.add_space(10.0);
             for (t, n) in [
-                ("J  K", "Article suivant, précédent"),
-                ("Espace", "Descendre, puis article suivant"),
-                ("Maj + Espace", "Remonter"),
-                ("Entrée", "Ouvrir dans le navigateur"),
-                ("S", "Lire plus tard, ou retirer"),
-                ("U", "Remettre en non lu, ou en lu"),
-                ("Maj + A", "Tout marquer comme lu"),
-                ("E", "Exporter en Markdown"),
-                ("F", "Lecture seule"),
-                ("A", "Confort de lecture"),
-                ("+  −", "Agrandir, réduire le texte"),
-                ("R", "Actualiser les flux"),
-                ("Échap", "Fermer, revenir"),
+                ("J  K", tr("Article suivant, précédent")),
+                (tr("Espace"), tr("Descendre, puis article suivant")),
+                (tr("Maj + Espace"), tr("Remonter")),
+                (tr("Entrée"), tr("Ouvrir dans le navigateur")),
+                ("S", tr("Lire plus tard, ou retirer")),
+                ("U", tr("Remettre en non lu, ou en lu")),
+                (tr("Maj + A"), tr("Tout marquer comme lu")),
+                ("E", tr("Exporter en Markdown")),
+                ("F", tr("Lecture seule")),
+                ("A", tr("Confort de lecture")),
+                ("+  −", tr("Agrandir, réduire le texte")),
+                ("R", tr("Actualiser les flux")),
+                (tr("Échap"), tr("Fermer, revenir")),
             ] {
                 let (z, _) = ui.allocate_exact_size(vec2(dispo, 30.0), Sense::hover());
                 let g = z.left_center() + vec2(x, 0.0);
@@ -2567,7 +2582,7 @@ impl App {
             self.rangement = None;
             return;
         };
-        let mut choix = vec![(None, "Sans dossier".to_string())];
+        let mut choix = vec![(None, tr("Sans dossier").to_string())];
         choix.extend(self.abos.dossiers().into_iter().map(|d| (Some(d.clone()), d)));
         let (mut vers, mut ferme) = (None, false);
         egui::Area::new(Id::new("voile")).order(egui::Order::Middle).fixed_pos(Pos2::ZERO).show(ctx, |ui| {
@@ -2593,7 +2608,7 @@ impl App {
         egui::Area::new(Id::new("rangement")).order(egui::Order::Foreground).fixed_pos(r.min).show(ctx, |ui| {
             ui.allocate_rect(r, Sense::click());
             ui.painter().rect(r, 14.0, p.panel, Stroke::new(1.0_f32, p.line));
-            let g = dessin::texte(ui, &format!("Ranger {}", f.titre), theme::gras(21.0), p.ink, larg, 1);
+            let g = dessin::texte(ui, &f!("Ranger {}", f.titre), theme::gras(21.0), p.ink, larg, 1);
             ui.painter().galley(pos2(r.left() + 24.0, r.top() + 36.0 - g.size().y / 2.0), g, p.ink);
             let z = Rect::from_min_size(r.min + vec2(24.0, 62.0), vec2(larg + 10.0, vu));
             let mut u = ui.new_child(UiBuilder::new().id_salt("dossiers").max_rect(z));
@@ -2611,7 +2626,7 @@ impl App {
             ui.painter().rect(c, 8.0, p.body, Stroke::new(1.0_f32, p.line));
             let champ = egui::TextEdit::singleline(&mut a.saisie)
                 .id(Id::new("nouveau-dossier"))
-                .hint_text(egui::RichText::new("Nouveau dossier").color(p.dim))
+                .hint_text(egui::RichText::new(tr("Nouveau dossier")).color(p.dim))
                 .font(theme::sans(16.0))
                 .text_color(p.ink)
                 .char_limit(40)
@@ -2623,16 +2638,16 @@ impl App {
             let mut cree = rep.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             let z = Rect::from_min_size(pos2(c.right() + 8.0, y + 2.0), vec2(80.0, 36.0));
             let nom = self.abos.nom_dossier(&a.saisie);
-            let b = dessin::bouton(ui, z, Id::new("cree-dossier"), "Créer");
+            let b = dessin::bouton(ui, z, Id::new("cree-dossier"), tr("Créer"));
             ui.painter().rect_filled(z, 18.0, if nom.is_some() { p.accent } else { p.accent.gamma_multiply(0.5) });
-            ui.painter().text(z.center(), Align2::CENTER_CENTER, "Créer", theme::sans(15.0), p.sur_accent);
+            ui.painter().text(z.center(), Align2::CENTER_CENTER, tr("Créer"), theme::sans(15.0), p.sur_accent);
             dessin::contour_focus(ui, p, &b, 19.0);
             cree |= b.clicked();
             if cree && nom.is_some() {
                 vers = Some(nom);
             }
             let z = Rect::from_min_size(pos2(r.right() - 24.0 - 92.0, r.bottom() - 58.0), vec2(92.0, 36.0));
-            ferme |= dessin::pilule_dans(ui, p, z, Id::new("rangement-non"), "Annuler", theme::sans(15.0), false, true).clicked();
+            ferme |= dessin::pilule_dans(ui, p, z, Id::new("rangement-non"), tr("Annuler"), theme::sans(15.0), false, true).clicked();
         });
         if let Some(d) = vers {
             let url = a.url.clone();
@@ -2646,12 +2661,12 @@ impl App {
     fn fenetre_ajout(&mut self, ctx: &Context, p: &Pal, ecran: Rect) {
         let Some(a) = self.ajout.as_mut().filter(|a| a.trouves.is_none()) else { return };
         let (note, couleur) = match (&a.erreur, a.cherche) {
-            (Some(e), _) => (e.clone(), p.accent_texte),
-            (_, true) => ("Recherche des flux du site…".into(), p.ink),
-            _ => ("Pas besoin de l’adresse du flux : DotReader le cherche sur le site.".into(), p.dim),
+            (Some(e), _) => (erreur(e), p.accent_texte),
+            (_, true) => (tr("Recherche des flux du site…").into(), p.ink),
+            _ => (tr("Pas besoin de l’adresse du flux : DotReader le cherche sur le site.").into(), p.dim),
         };
-        let champs = vec![("Adresse du site, par exemple linuxfr.org", &mut a.saisie, false)];
-        let f = Fenetre { cle: "ajout", titre: "Ajouter un flux", champs, case: None, bouton: "Ajouter", note: &note, couleur, actif: !a.cherche };
+        let champs = vec![(tr("Adresse du site, par exemple linuxfr.org"), &mut a.saisie, false)];
+        let f = Fenetre { cle: "ajout", titre: tr("Ajouter un flux"), champs, case: None, bouton: tr("Ajouter"), note: &note, couleur, actif: !a.cherche };
         let r = demande(ctx, p, ecran, f, &mut a.debut);
         if r.change {
             a.erreur = None;
@@ -2744,7 +2759,7 @@ fn demande(ctx: &Context, p: &Pal, ecran: Rect, f: Fenetre, debut: &mut bool) ->
         let l = dessin::largeur(ui, f.bouton, theme::sans(15.0)) + 36.0;
         let z = Rect::from_min_size(pos2(r.right() - 24.0 - l, r.bottom() - 58.0), vec2(l, 36.0));
         let non = Rect::from_min_size(pos2(z.left() - 100.0, z.top()), vec2(92.0, 36.0));
-        s.annule = dessin::pilule_dans(ui, p, non, Id::new((f.cle, "non")), "Annuler", theme::sans(15.0), false, true).clicked();
+        s.annule = dessin::pilule_dans(ui, p, non, Id::new((f.cle, "non")), tr("Annuler"), theme::sans(15.0), false, true).clicked();
         let rep = dessin::bouton(ui, z, Id::new((f.cle, "oui")), f.bouton);
         ui.painter().rect_filled(z, 18.0, if f.actif { p.accent } else { p.accent.gamma_multiply(0.5) });
         ui.painter().text(z.center(), Align2::CENTER_CENTER, f.bouton, theme::sans(15.0), p.sur_accent);

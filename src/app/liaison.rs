@@ -3,7 +3,8 @@
 use super::{App, Choix, Complet, Msg};
 use crate::modele::{self, Abonnements};
 use crate::synchro::{self, drive, ftp, nextcloud, Compte, Fiche, Fiches, Partage, Service};
-use crate::{copies, fusion, theme};
+use crate::langue::{erreur, tr};
+use crate::{copies, f, fusion, theme};
 use chrono::{DateTime, Local};
 use egui::{Context, Rect};
 use std::collections::{HashSet, VecDeque};
@@ -92,7 +93,7 @@ impl App {
                 let mut d = synchro::ouvre(&compte, &m, drive::Cle::trouve(&google).as_ref(), &copies::machine(), false)?;
                 synchro::synchronise(&mut *d, &parti, &fiches, commun.as_ref(), &presents)
             }))
-            .unwrap_or_else(|_| Err("La synchro s’est arrêtée.".into()));
+            .unwrap_or_else(|_| Err(tr("La synchro s’est arrêtée.").into()));
             let _ = tx.send(Msg::Synchro(Retour { numero, parti, secret, resultat }));
             ctx.request_repaint();
         });
@@ -126,7 +127,7 @@ impl App {
             self.lien.commun = Some(p.abonnements);
         } else {
             self.sale_abos = true;
-            self.dit(ctx, "Enregistrement impossible sur le disque");
+            self.dit(ctx, tr("Enregistrement impossible sur le disque"));
         }
     }
 
@@ -247,7 +248,7 @@ impl App {
         // ce qui est faux se dit tout de suite, sans attendre le réseau
         let verifie = match c.service {
             Service::Nextcloud => nextcloud::serveur(&c.adresse).map(|_| ()),
-            Service::Ftp if c.nom.trim().is_empty() || c.mdp.is_empty() => ftp::adresse(&c.adresse).and(Err("Remplis l’identifiant et le mot de passe.".into())),
+            Service::Ftp if c.nom.trim().is_empty() || c.mdp.is_empty() => ftp::adresse(&c.adresse).and(Err(tr("Remplis l’identifiant et le mot de passe.").into())),
             Service::Ftp => ftp::adresse(&c.adresse).map(|_| ()),
             Service::Drive => Ok(()),
         };
@@ -267,7 +268,7 @@ impl App {
                 let (compte, secret) = match service {
                     Service::Nextcloud => nextcloud::connecte(&synchro::client(&machine, false)?, &nextcloud::serveur(&adresse)?, navigateur, &arret)?,
                     Service::Drive => {
-                        let cle = drive::Cle::trouve(&google).ok_or("La clé Google est introuvable.")?;
+                        let cle = drive::Cle::trouve(&google).ok_or(tr("La clé Google est introuvable."))?;
                         drive::connecte(&synchro::client(&machine, false)?, &cle, navigateur, &arret)?
                     }
                     Service::Ftp => {
@@ -285,7 +286,7 @@ impl App {
                 }
                 Ok((compte, secret))
             }))
-            .unwrap_or_else(|_| Err("La connexion s’est arrêtée.".into()));
+            .unwrap_or_else(|_| Err(tr("La connexion s’est arrêtée.").into()));
             let _ = tx.send(Msg::Connexion(arret, r));
             ctx.request_repaint();
         });
@@ -298,7 +299,7 @@ impl App {
         }
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let f = rfd::FileDialog::new().set_title("Clé Google").add_filter("Clé Google (JSON)", &["json"]).pick_file();
+            let f = rfd::FileDialog::new().set_title(tr("Clé Google")).add_filter(tr("Clé Google (JSON)"), &["json"]).pick_file();
             let _ = tx.send(Msg::CleGoogle(f.map(|f| std::fs::read(f).unwrap_or_default())));
             ctx.request_repaint();
         });
@@ -307,7 +308,7 @@ impl App {
     pub(super) fn recoit_cle(&mut self, ctx: &Context, contenu: Option<Vec<u8>>) {
         self.dialogue = false;
         let (Some(t), Some(c)) = (contenu, self.lien.connexion.as_mut()) else { return };
-        let r = drive::Cle::lit(&t).and_then(|_| self.coffre.ecrit_cle_google(&t).map_err(|_| "La clé n’a pas pu être enregistrée.".into()));
+        let r = drive::Cle::lit(&t).and_then(|_| self.coffre.ecrit_cle_google(&t).map_err(|_| tr("La clé n’a pas pu être enregistrée.").into()));
         c.erreur = r.err();
         c.cle = c.erreur.is_none();
         if c.cle {
@@ -336,7 +337,7 @@ impl App {
                     let _ = self.coffre.ecrit_commun(None);
                 }
                 self.lien = Lien { commun, secret: Some(secret), numero: self.lien.numero + 1, ..Default::default() };
-                let t = format!("{} relié", compte.service().nom_long());
+                let t = f!("{} relié", compte.service().nom_long());
                 self.reg.synchro = Some(compte);
                 self.sale_reg = true;
                 self.dit(ctx, &t);
@@ -348,7 +349,7 @@ impl App {
     /// Ne garde que les données d'ici. Le fichier partagé reste en place pour les autres machines.
     pub(super) fn delie(&mut self, ctx: &Context) {
         let Some(compte) = self.reg.synchro.take() else { return };
-        let t = format!("{} déconnecté", compte.service().nom_long());
+        let t = f!("{} déconnecté", compte.service().nom_long());
         Self::retire_acces(compte, self.lien.secret.take());
         let _ = self.coffre.ecrit_commun(None);
         self.lien = Lien { numero: self.lien.numero + 1, ..Default::default() };
@@ -363,13 +364,13 @@ impl App {
     /// La ligne sous « Synchronisation » dans les réglages.
     pub(super) fn etat_synchro(&self) -> String {
         let Some(c) = &self.reg.synchro else {
-            return "Retrouve tes flux, tes articles lus et à lire plus tard sur toutes tes machines.".into();
+            return tr("Retrouve tes flux, tes articles lus et à lire plus tard sur toutes tes machines.").into();
         };
         let ou = c.affiche();
         match (&self.lien.erreur, self.lien.derniere) {
-            _ if self.lien.en_cours => format!("{ou}. Synchronisation…"),
-            (Some(e), _) => format!("{ou}. {e}"),
-            (None, Some(d)) => format!("{ou}. Synchronisé à {}", super::heure(d)),
+            _ if self.lien.en_cours => f!("{}. Synchronisation…", ou),
+            (Some(e), _) => format!("{ou}. {}", erreur(e)),
+            (None, Some(d)) => f!("{}. Synchronisé à {}", ou, super::heure(d)),
             (None, None) => ou,
         }
     }
@@ -378,32 +379,32 @@ impl App {
         let Some(c) = &mut self.lien.connexion else { return };
         let attend = c.attente.is_some();
         let (note, couleur) = match &c.erreur {
-            Some(e) => (e.clone(), p.accent_texte),
-            None if attend && c.service == Service::Ftp => ("Connexion…".into(), p.ink),
-            None if attend => ("Autorise DotReader dans ton navigateur, puis reviens ici.".into(), p.ink),
+            Some(e) => (erreur(e), p.accent_texte),
+            None if attend && c.service == Service::Ftp => (tr("Connexion…").into(), p.ink),
+            None if attend => (tr("Autorise DotReader dans ton navigateur, puis reviens ici.").into(), p.ink),
             None => {
                 let t = match c.service {
-                    Service::Nextcloud => "Ton navigateur s’ouvrira pour autoriser DotReader. Ton mot de passe ne passe pas par l’appli.",
-                    Service::Ftp if c.en_clair => "Ton mot de passe passera en clair sur le réseau. Ne coche que pour un serveur chez toi.",
-                    Service::Ftp => "La connexion est chiffrée. Le mot de passe est gardé dans le trousseau du système.",
-                    Service::Drive if c.cle => "Ton navigateur s’ouvrira. DotReader ne verra que son propre fichier, pas le reste de ton Drive.",
-                    Service::Drive => "Google demande une clé gratuite, à créer une seule fois sur console.cloud.google.com.",
+                    Service::Nextcloud => tr("Ton navigateur s’ouvrira pour autoriser DotReader. Ton mot de passe ne passe pas par l’appli."),
+                    Service::Ftp if c.en_clair => tr("Ton mot de passe passera en clair sur le réseau. Ne coche que pour un serveur chez toi."),
+                    Service::Ftp => tr("La connexion est chiffrée. Le mot de passe est gardé dans le trousseau du système."),
+                    Service::Drive if c.cle => tr("Ton navigateur s’ouvrira. DotReader ne verra que son propre fichier, pas le reste de ton Drive."),
+                    Service::Drive => tr("Google demande une clé gratuite, à créer une seule fois sur console.cloud.google.com."),
                 };
                 (t.into(), p.dim)
             }
         };
-        let titre = format!("Relier {}", if c.service == Service::Ftp { "un serveur FTP" } else { c.service.nom() });
+        let titre = f!("Relier {}", if c.service == Service::Ftp { tr("un serveur FTP") } else { c.service.nom() });
         let champs = match c.service {
-            Service::Nextcloud => vec![("Adresse de ton Nextcloud", &mut c.adresse, false)],
-            Service::Ftp => vec![("Adresse, par exemple ftp.exemple.fr/dossier", &mut c.adresse, false), ("Identifiant", &mut c.nom, false), ("Mot de passe", &mut c.mdp, true)],
+            Service::Nextcloud => vec![(tr("Adresse de ton Nextcloud"), &mut c.adresse, false)],
+            Service::Ftp => vec![(tr("Adresse, par exemple ftp.exemple.fr/dossier"), &mut c.adresse, false), (tr("Identifiant"), &mut c.nom, false), (tr("Mot de passe"), &mut c.mdp, true)],
             Service::Drive => vec![],
         };
         let f = super::Fenetre {
             cle: "connexion",
             titre: &titre,
             champs,
-            case: (c.service == Service::Ftp).then_some(("Accepter une connexion sans chiffrement", &mut c.en_clair)),
-            bouton: if c.service == Service::Drive && !c.cle { "Choisir la clé" } else { "Continuer" },
+            case: (c.service == Service::Ftp).then_some((tr("Accepter une connexion sans chiffrement"), &mut c.en_clair)),
+            bouton: if c.service == Service::Drive && !c.cle { tr("Choisir la clé") } else { tr("Continuer") },
             note: &note,
             couleur,
             actif: !attend,

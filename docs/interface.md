@@ -74,4 +74,13 @@ Les palettes partent de `theme.rs` de DotPlayer. Le texte secondaire du thème c
 | R | actualiser les flux |
 | Échap | fermer le tiroir Aa, puis quitter la lecture seule |
 
+## Langues
+
+Français, anglais, espagnol, allemand. Au premier lancement, DotReader prend la langue du système, ou l'anglais s'il ne la connaît pas. Le choix fait dans les réglages reste sur cette machine.
+
+- Le texte français sert de clé : `tr("Réglages")`, ou `f!("{} flux ajoutés", n)` quand il contient une valeur.
+- `src/textes.rs` donne les quatre versions de chaque texte. Un test échoue si un texte passé à `tr` ou `f!` n'y est pas.
+- Les pannes naissent et s'enregistrent en français, car `suivi.rs` reconnaît certaines d'entre elles. `langue::erreur` les traduit au moment de les afficher.
+- Pour une langue de plus : une colonne dans `textes.rs`, une ligne dans `Langue`, et ses flux de départ dans `modele.rs`.
+
 Related: [Cahier des charges](cahier-des-charges.md), [Décisions](decisions.md)

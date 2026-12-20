@@ -5,6 +5,21 @@ pub fn icone() -> egui::IconData {
     egui::IconData { rgba: crate::icone::rgba(T), width: T as u32, height: T as u32 }
 }
 
+/// Le code de la langue du système, par exemple « fr-FR » ou « de_DE.UTF-8 ».
+#[cfg(windows)]
+pub fn langue() -> String {
+    use windows_sys::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
+    let mut nom = [0u16; 85];
+    // SAFETY : Windows écrit au plus `nom.len()` unités dans ce tableau.
+    let n = unsafe { LCIDToLocaleName(GetUserDefaultUILanguage() as u32, nom.as_mut_ptr(), nom.len() as i32, 0) };
+    String::from_utf16_lossy(&nom[..n.max(1) as usize - 1])
+}
+
+#[cfg(not(windows))]
+pub fn langue() -> String {
+    ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|v| std::env::var(v).ok()).find(|v| !v.is_empty()).unwrap_or_default()
+}
+
 #[cfg(windows)]
 pub fn arrondit(cc: &eframe::CreationContext<'_>) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};

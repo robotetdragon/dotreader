@@ -1,5 +1,7 @@
 //! Santé des flux : repère ceux qui ne répondent plus ou ne publient plus.
 
+use crate::f;
+use crate::langue::tr;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -77,13 +79,14 @@ pub fn sante(s: Option<&Suivi>, dernier_article: Option<i64>, t: i64) -> Sante {
 
 /// « 3 jours », « 8 mois », « 2 ans ».
 pub fn duree(s: i64) -> String {
-    let pluriel = |n: i64, m: &str| format!("{n} {m}{}", if n > 1 { "s" } else { "" });
     match s.max(0) {
-        0..=3599 => "moins d’une heure".into(),
-        3600..=86_399 => pluriel(s / 3600, "heure"),
-        s if s < 61 * JOUR => pluriel(s / JOUR, "jour"),
-        s if s < 730 * JOUR => format!("{} mois", s / (30 * JOUR + JOUR / 2)),
-        s => pluriel(s / (365 * JOUR), "an"),
+        0..=3599 => tr("moins d’une heure").into(),
+        3600..=7199 => tr("1 heure").into(),
+        7200..=86_399 => f!("{} heures", s / 3600),
+        s if s < 2 * JOUR => tr("1 jour").into(),
+        s if s < 61 * JOUR => f!("{} jours", s / JOUR),
+        s if s < 730 * JOUR => f!("{} mois", s / (30 * JOUR + JOUR / 2)),
+        s => f!("{} ans", s / (365 * JOUR)),
     }
 }
 

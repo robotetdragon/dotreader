@@ -2,6 +2,7 @@
 
 use crate::suivi::Suivis;
 use crate::synchro::Compte;
+use crate::langue::{self, Langue};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -57,14 +58,13 @@ fn lit_lus<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, i6
 impl Abonnements {
     /// Les flux proposés au premier lancement. Datés de 0 : une suppression faite ailleurs l'emporte.
     pub fn depart() -> Self {
-        let flux = [
-            ("https://next.ink/feed/", "Next"),
-            ("https://linuxfr.org/news.atom", "LinuxFr.org"),
-            ("https://korben.info/feed", "Korben"),
-        ]
-        .into_iter()
-        .map(|(u, t)| Flux { url: u.into(), titre: t.into(), ajoute: 0, dossier: None })
-        .collect();
+        let flux: &[_] = match langue::courante() {
+            Langue::Fr => &[("https://next.ink/feed/", "Next"), ("https://linuxfr.org/news.atom", "LinuxFr.org"), ("https://korben.info/feed", "Korben")],
+            Langue::En => &[("https://feeds.arstechnica.com/arstechnica/index", "Ars Technica"), ("https://lwn.net/headlines/rss", "LWN.net"), ("https://news.ycombinator.com/rss", "Hacker News")],
+            Langue::Es => &[("https://www.xataka.com/feedburner.xml", "Xataka"), ("https://www.genbeta.com/feedburner.xml", "Genbeta"), ("https://www.microsiervos.com/index.xml", "Microsiervos")],
+            Langue::De => &[("https://www.heise.de/rss/heise-atom.xml", "heise online"), ("https://rss.golem.de/rss.php?feed=RSS2.0", "Golem.de"), ("https://netzpolitik.org/feed/", "netzpolitik.org")],
+        };
+        let flux = flux.iter().map(|&(u, t)| Flux { url: u.into(), titre: t.into(), ajoute: 0, dossier: None }).collect();
         Self { flux, ..Default::default() }
     }
 
@@ -258,6 +258,8 @@ pub enum Densite {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Reglages {
+    /// Celle du système tant qu'elle n'a pas été choisie.
+    pub langue: Option<Langue>,
     pub theme: Theme,
     pub police: Police,
     pub taille: f32,
@@ -287,6 +289,7 @@ pub struct Reglages {
 impl Default for Reglages {
     fn default() -> Self {
         Self {
+            langue: None,
             theme: Theme::Sombre,
             police: Police::Technique,
             taille: 17.0,

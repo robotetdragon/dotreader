@@ -1,5 +1,6 @@
 //! Affichage du texte d'un article : blocs, liens cliquables, sélection.
 
+use crate::f;
 use crate::images::{Etat, Images};
 use crate::modele::Reglages;
 use crate::texte::{Bloc, Genre, Image};
@@ -88,7 +89,7 @@ fn image(ui: &mut Ui, p: &Pal, imgs: &mut Images, i: &Image, x: f32, l: f32, s: 
         Etat::Ratee => vec2(l, 0.0),
     };
     let (r, rep) = if let Etat::Ratee = imgs.etat(&i.url) {
-        let g = crate::dessin::texte(ui, &format!("Image : {}", i.alt), theme::sans(14.5), p.dim, l, 3);
+        let g = crate::dessin::texte(ui, &f!("Image : {}", i.alt), theme::sans(14.5), p.dim, l, 3);
         let (r, rep) = ui.allocate_exact_size(vec2(ui.available_width(), g.size().y), Sense::hover());
         ui.painter().galley(r.min + vec2(x, 0.0), g, p.dim);
         (r, rep)
