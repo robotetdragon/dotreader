@@ -75,10 +75,56 @@ jobs:
             dotreader-windows.zip
           if-no-files-found: error
 
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Essais
+        run: cargo test --locked
+
+      - name: Fabrication
+        run: cargo build --release --locked
+        env:
+          DOTREADER_GOOGLE_ID: ${{ github.ref_type == 'tag' && secrets.DOTREADER_GOOGLE_ID || '' }}
+          DOTREADER_GOOGLE_SECRET: ${{ github.ref_type == 'tag' && secrets.DOTREADER_GOOGLE_SECRET || '' }}
+
+      - name: Archive
+        run: bash packaging/archive-linux.sh target/release/dotreader dotreader-linux.tar.gz
+
+      - name: Installation à blanc
+        run: |
+          tar -xzf dotreader-linux.tar.gz -C "$RUNNER_TEMP"
+          HOME="$RUNNER_TEMP/maison" XDG_DATA_HOME= bash "$RUNNER_TEMP/dotreader/installe.sh"
+          test -x "$RUNNER_TEMP/maison/.local/bin/dotreader"
+
+      # la fenêtre doit rester ouverte : 124 est la sortie de « timeout »
+      - name: Ouverture sous Fedora
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/dotreader:/appli:ro" fedora:latest bash -c '
+            dnf -y -q install xorg-x11-server-Xvfb mesa-dri-drivers mesa-libGL mesa-libEGL libX11 libX11-xcb libXcursor libXi libXrandr libxkbcommon libxkbcommon-x11 >/dev/null 2>&1
+            cat /etc/fedora-release
+            Xvfb :9 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 3
+            DISPLAY=:9 timeout 20 /appli/dotreader; s=$?
+            echo "sortie $s"; ls ~/.local/share/DotReader; [ $s = 124 ]'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: dotreader-linux.tar.gz
+          if-no-files-found: error
+
   publie:
     name: Signature et publication
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: fabrique
+    needs: [fabrique, linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -114,7 +160,7 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/cle"' EXIT
           cd fichiers
           # la version est signée aussi : un ancien fichier ne peut pas passer pour une nouvelle
-          for f in dotreader-windows.msi dotreader-windows.zip; do
+          for f in dotreader-windows.msi dotreader-windows.zip dotreader-linux.tar.gz; do
             minisign -S -s "$RUNNER_TEMP/cle" -m "$f" -t "$f $GITHUB_REF_NAME"
             minisign -V -p ../dotreader.pub -m "$f"
           done

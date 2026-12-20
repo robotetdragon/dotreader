@@ -11,6 +11,8 @@ mod fusion;
 mod icone;
 mod images;
 mod lecture;
+mod maj;
+mod masque;
 mod modele;
 mod note;
 mod opml;
@@ -23,6 +25,9 @@ mod texte;
 mod theme;
 
 fn main() -> eframe::Result<()> {
+    if maj::remplace_si_demande() {
+        return Ok(());
+    }
     let coffre = modele::Coffre::ouvre();
     let reg = coffre.reglages();
     let options = eframe::NativeOptions {

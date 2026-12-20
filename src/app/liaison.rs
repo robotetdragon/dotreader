@@ -154,6 +154,7 @@ impl App {
         let manquants: Vec<_> = fiches.iter().filter(|(id, _)| abos.sauvegardes.contains(*id) && !presents.contains(*id)).map(|(id, f)| f.article(id)).collect();
         if !manquants.is_empty() {
             self.articles.extend(manquants);
+            self.masques = None;
             self.articles.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| a.id.cmp(&b.id)));
             change = true;
         }

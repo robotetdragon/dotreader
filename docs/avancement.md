@@ -29,7 +29,9 @@ icon: LiListChecks
 - [x] Ajout : tout marquer comme lu
 - [x] Ajout : encarts publicitaires retirés des articles
 - [x] Ajout : installateur Windows
-- [ ] 6. GitHub Action et Releases : dépôt en ligne, versions publiées pour Windows ; reste la clé de signature ([marche à suivre](publication.md)). Linux plus tard
-- [ ] 7. Mise à jour en un clic
+- [ ] 6. GitHub Action et Releases : dépôt en ligne, versions publiées pour Windows, Linux prêt pour la 0.1.2 ; reste la clé de signature ([marche à suivre](publication.md))
+- [x] Ajout : articles masqués par mots-clés, liste des flux en panne
+- [x] Ajout : flux vides masqués dans la colonne
+- [ ] 7. Mise à jour en un clic : écrite et essayée avec un faux serveur ; reste la clé de signature et une vraie mise à jour
 
 Related: [Cahier des charges](cahier-des-charges.md), [Décisions](decisions.md)

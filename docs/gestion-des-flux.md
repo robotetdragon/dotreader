@@ -26,7 +26,7 @@ Certains sites refusent les programmes (erreur 403) ou n'ont pas de flux : la fe
 
 « Ranger », sur la ligne d'un flux, le place dans un dossier existant ou nouveau.
 
-- Dans la colonne de gauche, un clic sur le nom du dossier montre tous ses articles ; la flèche le replie ou le déplie.
+- Dans la colonne de gauche, un clic sur le nom du dossier montre tous ses articles ; la flèche le replie ou le déplie. Les flux et dossiers sans article à lire y sont masqués.
 - Les flux sans dossier viennent toujours en premier.
 - Les flèches déplacent un dossier entier, ou un flux à l'intérieur du sien.
 - Renommer un dossier comme un autre les réunit.
@@ -44,9 +44,13 @@ Les deux boutons en haut de la page échangent la liste avec les autres lecteurs
 - Les dossiers du fichier sont repris. S'ils sont imbriqués, chaque flux va dans le plus proche.
 - **Exporter** enregistre les noms, adresses et dossiers des flux. Les articles et l'état lu n'y sont pas ; pour eux, voir [Copies de sécurité](copies-de-securite.md).
 
+## Flux en panne
+
+Quand des flux ne répondent pas, la barre du haut dit combien. Un clic dessus ouvre le filtre « En panne », avec l'erreur de chacun et « Tout réessayer ». Le filtre disparaît quand tout répond.
+
 ## Flux morts
 
-Le filtre « Morts » et le compteur du bouton retiennent :
+Le filtre « Morts » et le compteur du bouton « Gérer les flux », visible au survol, retiennent :
 
 | Cas | Règle |
 |---|---|

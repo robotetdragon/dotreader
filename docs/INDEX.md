@@ -20,6 +20,7 @@ DotReader est un lecteur RSS de bureau en Rust, synchronisé entre machines par 
 - [Export en Markdown](export-markdown.md) : ce que contient une note exportée et où elle va.
 - [Synchronisation](synchronisation.md) : relier ses machines, et comment leurs listes sont réunies.
 - [Clé Google Drive](google-drive.md) : à suivre une fois, avant de relier Google Drive.
+- [Mise à jour en un clic](mise-a-jour.md) : comment une nouvelle version est vérifiée et installée.
 - [Copies de sécurité](copies-de-securite.md) : ce qui est copié, quand, et comment restaurer.
 - [Maquette interactive](maquette.html) : l'interface cliquable, dans un navigateur ou dans Obsidian avec HTML Reader.
 - [Trois pistes d'icône](icones.html) : celles proposées, la troisième a été retenue.

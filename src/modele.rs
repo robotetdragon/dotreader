@@ -235,7 +235,9 @@ pub fn fusionne(cache: &mut Vec<Article>, flux: &Flux, recus: Vec<Brut>, gardes:
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Theme {
     Sombre,
-    Te,
+    /// « Te » dans les réglages écrits avant la version 0.1.2.
+    #[serde(alias = "Te")]
+    Clair,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -268,6 +270,10 @@ pub struct Reglages {
     pub vignettes: bool,
     /// Laisser les articles lus dans les listes.
     pub montre_lus: bool,
+    /// Mots qui masquent un article quand son titre les contient.
+    pub mots: Vec<String>,
+    /// Chercher une nouvelle version au démarrage.
+    pub cherche_versions: bool,
     /// Dossiers de flux repliés.
     pub replies: BTreeSet<String>,
     /// Dossier des copies de sécurité, s'il a été choisi.
@@ -292,6 +298,8 @@ impl Default for Reglages {
             images: true,
             vignettes: true,
             montre_lus: false,
+            mots: vec![],
+            cherche_versions: true,
             replies: BTreeSet::new(),
             copies: None,
             notes: None,

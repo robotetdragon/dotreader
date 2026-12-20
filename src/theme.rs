@@ -41,7 +41,7 @@ const SOMBRE: Pal = Pal {
     sur_accent: hex(0x111111),
 };
 
-const TE: Pal = Pal {
+const CLAIR: Pal = Pal {
     sombre: false,
     body: hex(0xE9E9E6),
     panel: hex(0xF4F4F1),
@@ -60,7 +60,7 @@ const TE: Pal = Pal {
 pub fn palette(t: Theme) -> Pal {
     match t {
         Theme::Sombre => SOMBRE,
-        Theme::Te => TE,
+        Theme::Clair => CLAIR,
     }
 }
 

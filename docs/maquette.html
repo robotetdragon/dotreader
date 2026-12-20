@@ -7,7 +7,7 @@
 <style>
 :root{--body:#000;--panel:#0B0B0B;--key:#1A1A1A;--shadow:#000;--down:#2A2A2A;--ink:#F4F4F4;--dim:#8A8A8A;--line:#262626;--accent:#FF6B52;--on:#111;--disp:#000;--on-dot:#FFF;--off:#1A1A1A;--dim-dot:#777;--bezel:#262626;--page:#1c1c1c;--lire:#D6D6D3;
 --sans:Bahnschrift,"DIN Alternate","Barlow",sans-serif;--mono:Consolas,"DejaVu Sans Mono",monospace}
-[data-theme=te]{--body:#E9E9E6;--panel:#F4F4F1;--key:#FAFAF8;--shadow:#C4C4BF;--down:#E2E2DE;--ink:#141414;--dim:#66665F;--line:#D2D2CD;--accent:#FF4F00;--on:#111;--disp:#121212;--on-dot:#F0F0EA;--off:#232323;--dim-dot:#858580;--bezel:#C4C4BF;--page:#bdbdb8;--lire:#2A2A28}
+[data-theme=clair]{--body:#E9E9E6;--panel:#F4F4F1;--key:#FAFAF8;--shadow:#C4C4BF;--down:#E2E2DE;--ink:#141414;--dim:#66665F;--line:#D2D2CD;--accent:#FF4F00;--on:#111;--disp:#121212;--on-dot:#F0F0EA;--off:#232323;--dim-dot:#858580;--bezel:#C4C4BF;--page:#bdbdb8;--lire:#2A2A28}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
 body{background:var(--page);color:var(--ink);font:14px/1.4 var(--sans);display:flex;padding:20px;overflow:auto}
@@ -45,7 +45,7 @@ button{background:none;border:0;cursor:pointer}
 .art b{font-weight:600;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .art.lu b{font-weight:400;color:var(--dim)}
 .art.sel b{color:var(--accent)}
-[data-theme=te] .art.sel b{color:#C63D00}
+[data-theme=clair] .art.sel b{color:#C63D00}
 .art small{display:flex;justify-content:space-between;font-size:12.5px;color:var(--dim);margin-top:3px}
 .art time{font-family:var(--mono)}
 .vide{padding:30px 14px;color:var(--dim)}
@@ -172,7 +172,7 @@ function list(){const L=vis();$("list").innerHTML=L.length?L.map(a=>`<button cla
 function img(){const c=$("img");if(!c)return;const[x,w,h]=fit(c),p=8,on=css("--on-dot"),ac=css("--accent");for(let j=0;j<h/p;j++)for(let i=0;i<w/p;i++){const v=.5+.5*Math.sin(i*.16+sel)*Math.cos(j*.3-i*.05);x.fillStyle=v>.93?ac:on;x.beginPath();x.arc(i*p+4,j*p+4,v*3.1,0,7);x.fill()}}
 function view(){$("cfg").classList.toggle("on",cfg);if(cfg)tiroir(false);$("dock").style.display=$("hint").style.display=$("prog").style.display=cfg?"none":"";
  if(cfg){const t=document.documentElement.dataset.theme;$("view").innerHTML=`<div class="page set"><h1>Réglages</h1>
- <div class="row"><span>Thème</span><div><button class="pill ${t=="sombre"?"on":""}" data-t="sombre">Sombre corail</button><button class="pill ${t=="te"?"on":""}" data-t="te">TE clair</button></div></div>
+ <div class="row"><span>Thème</span><div><button class="pill ${t=="sombre"?"on":""}" data-t="sombre">Sombre corail</button><button class="pill ${t=="clair"?"on":""}" data-t="clair">Clair orange</button></div></div>
  <div class="row"><span>Abonnements</span><div><button class="pill" data-m="Choix du fichier .opml à importer">Importer un OPML</button><button class="pill" data-m="Abonnements exportés dans dotreader.opml">Exporter en OPML</button></div></div>
  <div class="row"><span>Dossier des exports .md</span><div><button class="pill" data-m="Choix du dossier">Choisir un dossier</button><small>Choisis un dossier de ton coffre Obsidian pour y retrouver tes articles.</small></div></div>
  <div class="row"><label for="u1">Adresse Nextcloud</label><input id="u1" type="text" placeholder="https://cloud.exemple.fr"></div>

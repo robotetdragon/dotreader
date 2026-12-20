@@ -38,6 +38,6 @@ $env:DOTREADER_PAGE="https://adresse-de-l-article"; cargo test sonde -- --ignore
 
 ## Pas encore vérifié
 
-- Le fonctionnement sous Linux : la compilation croisée passe, l'appli n'y a jamais été lancée.
+- Linux sur une vraie machine : l'appli n'y a tourné que dans WSL (Ubuntu 24.04).
 
 Related: [Architecture](architecture.md), [Avancement](avancement.md)

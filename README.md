@@ -1,10 +1,14 @@
 # DotReader
 
-Petit lecteur RSS de bureau en Rust pour Windows (Linux plus tard), de la même famille que DotPlayer : une interface d'« appareil », inspirée de Teenage Engineering et de l'esthétique Nothing.
+[![Dernière version](https://img.shields.io/github/v/release/robotetdragon/dotreader?label=version&color=FF6B52)](https://github.com/robotetdragon/dotreader/releases/latest)
+
+Petit lecteur RSS de bureau en Rust pour Windows et Linux, de la même famille que DotPlayer : une interface d'« appareil », sobre et faite pour lire.
 
 ![Liste des articles et lecture, thème sombre](docs/captures/lecture-sombre.png)
 
 **[Télécharger l'installateur pour Windows](https://github.com/robotetdragon/dotreader/releases/latest/download/dotreader-windows.msi)**, ou la [version sans installation](https://github.com/robotetdragon/dotreader/releases/latest/download/dotreader-windows.zip).
+
+Pour Linux (Fedora 40, Ubuntu 24.04 ou plus récents), une archive arrive avec la version 0.1.2. Extrais-la, puis lance `sh dotreader/installe.sh` : DotReader s'ajoute au menu des applications, sans droits administrateur.
 
 Windows peut afficher un avertissement, car l'appli n'a pas de certificat payant : « Informations complémentaires », puis « Exécuter quand même ».
 
@@ -14,7 +18,7 @@ Windows peut afficher un avertissement, car l'appli n'a pas de certificat payant
 
 Les articles de ces captures sont inventés.
 
-**État : étape 6 sur 7.** Il reste la mise à jour en un clic. L'interface, la lecture des flux, le texte complet, les images, l'import/export OPML, l'export en Markdown et la synchronisation (Nextcloud, FTP, Google Drive) fonctionnent sous Windows. La synchronisation n'a encore été essayée qu'avec des serveurs simulés.
+**État : étape 7 sur 7.** La mise à jour en un clic est écrite ; elle arrivera avec la première version signée. L'interface, la lecture des flux, le texte complet, les images, l'import/export OPML, l'export en Markdown et la synchronisation (Nextcloud, FTP, Google Drive) fonctionnent sous Windows et Linux. La synchronisation n'a encore été essayée qu'avec des serveurs simulés.
 
 ```powershell
 cargo build --release

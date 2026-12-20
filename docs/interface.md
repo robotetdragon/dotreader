@@ -8,14 +8,15 @@ sources: [src/app.rs, src/theme.rs, src/dessin.rs]
 
 # Interface
 
-Validée sur la [maquette interactive](maquette.html), puis écrite en Rust à l'étape 1. La mise à jour arrivera avec son étape.
+Validée sur la [maquette interactive](maquette.html), puis écrite en Rust à l'étape 1.
 
 ## Disposition
 
-- **Barre de titre** : nom de l'appli, heure de la dernière actualisation (un clic actualise), et plus tard un point d'accent quand une mise à jour existe. Le message et le bouton **Mettre à jour** apparaissent au survol de la barre.
-- **Flux** à gauche, avec le compteur de non lus. « Tous les flux » et « À lire plus tard » sont en tête.
+- **Barre de titre** : nom de l'appli, heure de la dernière actualisation (un clic actualise). À droite, une [nouvelle version](mise-a-jour.md) s'annonce avec son bouton **Mettre à jour**.
+- **Flux** à gauche, avec le compteur de non lus. Un flux ou un dossier sans rien à lire est masqué, sauf s'il est choisi ; « Gérer les flux » les montre tous. Si les articles lus sont affichés, leurs flux le sont aussi. « Tous les flux » et « À lire plus tard » sont en tête.
 - **Articles** au centre, du plus récent au plus ancien. La première image de l'article s'affiche à droite du titre. Un point d'accent marque les non lus. Un article qui sort par le haut quand on fait défiler la liste passe en lu, et les derniers aussi une fois arrivé au bout. Dans « À lire plus tard », seul un article ouvert passe en lu.
   Les articles lus sont masqués. Ceux qu'on vient de lire restent en place, grisés, et partent quand on clique dans la colonne des flux, qu'on actualise ou qu'on relance l'appli : la liste ne bouge pas sous la souris. « À lire plus tard » montre toujours tout. Un réglage permet d'afficher tous les articles lus.
+  Les « Mots masqués » des réglages cachent les articles dont le titre les contient, sauf dans « À lire plus tard ». Ils sont comparés en mots entiers, sans tenir compte des accents, des majuscules ni du pluriel : « promo » ne masque pas « promotion ».
   « Tout marquer lu », dans la barre du haut, marque la liste affichée : tous les flux, un dossier ou un flux. « Annuler » reste affiché 7 secondes. Un défilement qui marque 10 articles ou plus propose « Annuler » pendant 7 secondes. Un article remis en non lu à la main n'est plus repris par le défilement jusqu'à la fermeture de l'appli. Au survol, un marque-page garde l'article pour plus tard sans l'ouvrir ; il reste visible sur les articles gardés.
 - **Lecture** à droite, sur toute la hauteur, sans aucune commande visible par défaut.
 
@@ -49,9 +50,9 @@ La densité règle les flux et les articles. Un lien rétablit les réglages d'o
 | Thème | Boîtier | Accent |
 |---|---|---|
 | **Sombre** (par défaut) | noir `#000000` | corail `#FF6B52` |
-| **TE** | gris `#E9E9E6`, touches blanches avec ombre portée | orange `#FF4F00` |
+| **Clair** | gris `#E9E9E6`, touches blanches avec ombre portée | orange `#FF4F00` |
 
-Les palettes partent de `theme.rs` de DotPlayer. Le texte secondaire du thème TE est plus foncé (`#66665F` au lieu de `#8C8C86`) pour rester lisible en petit.
+Les palettes partent de `theme.rs` de DotPlayer. Le texte secondaire du thème clair est plus foncé (`#66665F` au lieu de `#8C8C86`) pour rester lisible en petit.
 
 ## Raccourcis
 

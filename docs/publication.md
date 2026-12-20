@@ -3,20 +3,19 @@ title: Publication
 date: 2026-12-20
 tags: [dotreader, publication, github]
 icon: LiRocket
-sources: [.github/workflows/fabrique.yml, packaging/build-msi.ps1, packaging/dotreader.wxs, build.rs, Cargo.toml]
+sources: [.github/workflows/fabrique.yml, packaging/archive-linux.sh, packaging/installe.sh, packaging/build-msi.ps1, packaging/dotreader.wxs, build.rs, Cargo.toml]
 ---
 
 # Publication
 
-GitHub fabrique DotReader pour Windows à chaque envoi sur `main`, et publie une version quand on envoie une étiquette comme `v0.1.1`.
+GitHub fabrique DotReader pour Windows et Linux à chaque envoi sur `main`, et publie une version quand on envoie une étiquette comme `v0.1.1`.
 
 | Fichier publié | Contenu |
 |---|---|
 | `dotreader-windows.msi` | L'installateur : programme dans `C:\Program Files\DotReader`, raccourci dans le menu Démarrer |
 | `dotreader-windows.zip` | `DotReader.exe` et les licences |
+| `dotreader-linux.tar.gz` | Le programme, l'icône, les licences et `installe.sh` |
 | `….minisig` | La signature de chaque fichier |
-
-Linux est mis de côté pour l'instant.
 
 Rien n'est publié si un essai échoue, si l'étiquette et `Cargo.toml` ne donnent pas la même version, ou si la moitié de la clé de signature manque. Tant qu'aucune clé n'existe, la version est publiée sans signature, et sa page le dit.
 
@@ -40,8 +39,6 @@ rsign generate -E --unencrypted -p D:\Nextcloud\play\dotreader\dotreader.pub -s 
 > Garde `-E` et `--unencrypted`. Sans `-E`, la clé est d'un type trop récent pour le `minisign` d'Ubuntu 24.04, utilisé par GitHub. Avec `-W`, il attend un mot de passe et la publication échoue.
 
 ### 2. Confier la clé secrète à GitHub
-
-Une fois le dépôt créé :
 
 ```powershell
 Get-Content -Raw $HOME\dotreader.key | gh secret set MINISIGN_CLE --repo robotetdragon/dotreader
@@ -73,10 +70,16 @@ powershell -ExecutionPolicy Bypass -File packaging\build-msi.ps1
 
 Le résultat est `dist/dotreader-windows.msi`.
 
+## Linux
+
+`installe.sh` copie le programme dans `~/.local/bin` et l'ajoute au menu, sans droits administrateur. `sh installe.sh --retire` le désinstalle. Les flux et réglages, dans `~/.local/share/DotReader`, ne sont jamais touchés.
+
+`packaging/archive-linux.sh` prépare l'archive. La fabrication ouvre ensuite DotReader dans un Fedora vide pour vérifier qu'il démarre. Il faut un Linux avec glibc 2.39 ou plus : Fedora 40, Ubuntu 24.04.
+
 ## Vérifier un fichier à la main
 
 ```powershell
 rsign verify dotreader-windows.zip -p dotreader.pub
 ```
 
-Related: [Compilation et essais](compilation.md), [Décisions](decisions.md), [Avancement](avancement.md)
+Related: [Mise à jour en un clic](mise-a-jour.md), [Compilation et essais](compilation.md), [Décisions](decisions.md), [Avancement](avancement.md)

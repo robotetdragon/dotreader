@@ -28,13 +28,15 @@ Un seul exécutable en Rust, avec egui/eframe 0.29 comme DotPlayer.
 | `src/recherche.rs` | Recherche des flux d'un site ([Gestion des flux](gestion-des-flux.md)) |
 | `src/synchro.rs` | [Synchronisation](synchronisation.md) : fichier partagé, trousseau, et un module par service |
 | `src/fusion.rs` | Réunion des listes de deux machines |
+| `src/masque.rs` | Mots masqués, cherchés dans les titres |
+| `src/maj.rs` | [Mise à jour en un clic](mise-a-jour.md) |
 | `src/texte.rs` | HTML d'un article vers des blocs simples (titre, paragraphe, citation, liste, code) |
 | `src/lecture.rs` | Affichage des blocs : liens cliquables, texte sélectionnable |
 | `src/dessin.rs` | Touches, pilules, texte tronqué |
 | `src/theme.rs` | Palettes et polices embarquées |
 | `src/systeme.rs` | Icône de la fenêtre, coins arrondis de Windows 11 |
 | `src/icone.rs` | Dessin de l'icône, par calcul |
-| `build.rs` | Met l'icône dans l'exécutable Windows |
+| `build.rs` | Met l'icône et la clé publique dans l'exécutable |
 | `src/essai.rs` | Pilotage de la fenêtre pour les essais, absent de la version finale |
 
 ## Trajet d'un article

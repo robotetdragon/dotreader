@@ -1,4 +1,4 @@
-//! Donne son icône à l'exécutable Windows.
+//! Donne à l'appli la clé publique des versions, et son icône à l'exécutable Windows.
 
 #[path = "src/icone.rs"]
 mod icone;
@@ -6,6 +6,12 @@ mod icone;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/icone.rs");
+    println!("cargo:rerun-if-changed=dotreader.pub");
+    // sans ce fichier, l'appli ne propose pas de mise à jour
+    if let Ok(t) = std::fs::read_to_string("dotreader.pub") {
+        let cle = t.lines().nth(1).map(str::trim).filter(|c| !c.is_empty()).expect("dotreader.pub : clé minisign attendue");
+        println!("cargo:rustc-env=DOTREADER_CLE_PUBLIQUE={cle}");
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }

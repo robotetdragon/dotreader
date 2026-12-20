@@ -12,11 +12,12 @@ icon: LiScale
 | Sujet | Choix |
 |---|---|
 | Nom | DotReader, dossier `dotreader` |
-| Thèmes | Sombre à accent corail par défaut, TE clair à accent orange au choix |
+| Thèmes | Sombre à accent corail par défaut, clair à accent orange au choix |
 | Flux de départ | Next, LinuxFr.org, Korben |
 | Écran à points | Retiré après la première maquette : les listes prennent toute la hauteur |
 | Touches de lecture | En haut du panneau de lecture, visibles seulement au survol |
-| Mise à jour disponible | Un point d'accent, le message au survol de la barre de titre |
+| Mise à jour disponible | « Version X disponible » et un bouton en haut à droite, toujours visibles : un message au survol passerait inaperçu |
+| Remplacement de l'appli | Écrit directement plutôt qu'avec `self_update`, qui ne sait pas lancer un installateur |
 | Confort de lecture | Ajout au cahier des charges : police, taille, interligne, largeur du texte, densité des listes |
 | Polices | Embarquées, licence OFL : Barlow (Technique), Literata (Livre), Atkinson Hyperlegible (Lisible), IBM Plex Mono |
 | Suppression d'un flux | Ses articles sauvegardés sont conservés |
@@ -40,7 +41,8 @@ icon: LiScale
 | Recherche de flux | Plusieurs flux sur un site : l'utilisateur choisit |
 | Icône | Un point non lu et deux lignes, sur une touche claire ; choisie parmi [trois pistes](icones.html) |
 | Fabrication | GitHub Actions, avec la même chaîne Rust que sur la machine de développement ; actions épinglées par leur empreinte |
-| Linux | Fabrication mise de côté pour l'instant, à la demande. Le code compile pour Linux depuis Windows, mais n'y a jamais été lancé |
+| Linux | Une archive et un script d'installation dans le dossier personnel : la mise à jour en un clic y marche sans mot de passe, ce qu'un paquet RPM ne permettrait pas |
+| Mots masqués | Cherchés dans le titre seulement, en mots entiers, au pluriel près ; propres à chaque machine |
 | Installateur Windows | Un MSI (WiX 5, comme DotPlayer) dans Program Files ; les données restent dans `%APPDATA%\DotReader`, car une appli normale ne peut pas écrire dans Program Files |
 | Signature | `minisign` : un petit fichier à côté de chaque fichier publié, qui contient aussi la version |
 | Méthode | Maquette validée avant d'écrire et de compiler le Rust |

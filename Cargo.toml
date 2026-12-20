@@ -1,6 +1,6 @@
 [package]
 name = "dotreader"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/robotetdragon/dotreader"
@@ -31,10 +31,16 @@ serde_json = "1"
 dirs = "5"
 open = "5"
 rfd = "0.15"
+minisign-verify = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = "0.6"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+
+[target.'cfg(not(windows))'.dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+tar = { version = "0.4", default-features = false }
 
 [build-dependencies]
 winresource = "0.1"
