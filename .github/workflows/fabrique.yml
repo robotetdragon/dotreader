@@ -84,6 +84,10 @@ jobs:
         with:
           persist-credentials: false
 
+      # nasm : pour le décodeur d'images AVIF
+      - name: Outils
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nasm
+
       - name: Rust
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
