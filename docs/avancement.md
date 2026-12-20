@@ -42,7 +42,7 @@ icon: LiListChecks
 | 0.1.1 | Première version publiée, pour Windows. Tout marquer comme lu |
 | 0.1.3 | Linux, mots masqués, flux en panne, flux vides masqués. Première version signée, qui cherche les suivantes |
 | 0.1.4 | Aucune : sert à essayer la mise à jour en un clic |
-| 0.2.0 | Quatre langues : français, anglais, espagnol et allemand |
+| 0.2.0 | Quatre langues : français, anglais, espagnol et allemand (étiquette posée, publication en cours le 20 décembre 2026) |
 
 La 0.1.2 n'a pas été publiée.
 
@@ -50,6 +50,7 @@ La 0.1.2 n'a pas été publiée.
 
 - La synchronisation avec un vrai compte Nextcloud.
 - DotReader sur le ThinkPad sous Fedora, mise à jour comprise.
+- Les textes anglais, espagnols et allemands, à faire relire par des personnes dont c'est la langue.
 
 ## Idées proposées, pas décidées
 
