@@ -35,7 +35,7 @@ Avec l'archive, l'ancien programme est gardé jusqu'à l'ouverture du nouveau. I
 
 `build.rs` place la clé publique `dotreader.pub` dans l'appli. Sans ce fichier, DotReader ne cherche pas de version et le réglage est masqué. Voir [Publication](publication.md).
 
-La première version qui contient la clé s'installe donc à la main ; les suivantes arrivent en un clic.
+La 0.1.3 est la première à contenir la clé : elle s'installe à la main, les suivantes arrivent en un clic.
 
 ## Essayé
 

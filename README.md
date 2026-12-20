@@ -18,7 +18,7 @@ Windows peut afficher un avertissement, car l'appli n'a pas de certificat payant
 
 Les articles de ces captures sont inventés.
 
-**État : étape 7 sur 7.** La mise à jour en un clic est écrite ; elle arrivera avec la première version signée. L'interface, la lecture des flux, le texte complet, les images, l'import/export OPML, l'export en Markdown et la synchronisation (Nextcloud, FTP, Google Drive) fonctionnent sous Windows et Linux. La synchronisation n'a encore été essayée qu'avec des serveurs simulés.
+**État : étape 7 sur 7.** La mise à jour en un clic marche à partir de la 0.1.3. L'interface, la lecture des flux, le texte complet, les images, l'import/export OPML, l'export en Markdown et la synchronisation (Nextcloud, FTP, Google Drive) fonctionnent sous Windows et Linux. La synchronisation n'a encore été essayée qu'avec des serveurs simulés.
 
 ```powershell
 cargo build --release
