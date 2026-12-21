@@ -32,6 +32,8 @@ icon: LiListChecks
 - [x] 6. GitHub Action et Releases : Windows et Linux, signées depuis la 0.1.3 ([marche à suivre](publication.md))
 - [x] Ajout : articles masqués par mots-clés, liste des flux en panne
 - [x] Ajout : flux vides masqués dans la colonne
+- [x] Ajout : colonnes redimensionnables, qui se replient (0.2.1)
+- [x] Ajout : synchronisation au retour sur l'appli (0.2.1)
 - [x] 7. Mise à jour en un clic : réussie en vrai sous Windows, de la 0.1.3 à la 0.1.4
 - [x] Ajout : quatre langues, français, anglais, espagnol et allemand
 
@@ -43,6 +45,7 @@ icon: LiListChecks
 | 0.1.3 | Linux, mots masqués, flux en panne, flux vides masqués. Première version signée, qui cherche les suivantes |
 | 0.1.4 | Aucune : sert à essayer la mise à jour en un clic |
 | 0.2.0 | Quatre langues : français, anglais, espagnol et allemand |
+| 0.2.1 | Colonnes redimensionnables qui se replient, synchronisation au retour sur l'appli |
 
 La 0.1.2 n'a pas été publiée.
 
