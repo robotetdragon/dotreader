@@ -61,6 +61,8 @@ pub const TEXTES: &[[&str; 4]] = &[
     ["Actualiser (R)", "Refresh (R)", "Actualizar (R)", "Aktualisieren (R)"],
     ["Tout marquer lu", "Mark all read", "Marcar todo leído", "Alle als gelesen"],
     ["Tout marquer comme lu", "Mark all as read", "Marcar todo como leído", "Alle als gelesen markieren"],
+    ["Afficher les flux", "Show feeds", "Mostrar las fuentes", "Feeds anzeigen"],
+    ["Afficher la liste des articles", "Show the article list", "Mostrar la lista de artículos", "Artikelliste anzeigen"],
     ["Marque lus tous les articles de la liste (Maj + A)", "Marks every article in the list as read (Shift + A)", "Marca como leídos todos los artículos de la lista (Mayús + A)", "Markiert alle Artikel der Liste als gelesen (Umschalt + A)"],
     ["Téléchargement…", "Downloading…", "Descargando…", "Wird geladen…"],
     ["Mettre à jour", "Update", "Actualizar", "Aktualisieren"],

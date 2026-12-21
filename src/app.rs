@@ -1404,6 +1404,49 @@ impl App {
     // ---- interface ----
 
     /// Redimensionnement par les bords, la fenêtre n'ayant pas de cadre système.
+    /// Poignée à droite de la colonne `i`, qui commence en `gauche` : la glisser change sa largeur,
+    /// la tirer bien en deçà de sa largeur minimale la replie, un clic la rouvre
+    /// et un double clic lui rend sa largeur automatique.
+    fn poignee(&mut self, ui: &mut Ui, p: &Pal, z: Rect, i: usize, gauche: f32, largeur: f32) {
+        let repliee = self.reg.colonnes_repliees[i];
+        let x = gauche + largeur + 7.0;
+        let zone = Rect::from_min_max(pos2(x - 6.0, z.top()), pos2(x + 6.0, z.bottom()));
+        let mut rep = ui.interact(zone, Id::new("poignee").with(i), Sense::click_and_drag());
+        if repliee {
+            rep = rep.on_hover_text(tr(if i == 0 { "Afficher les flux" } else { "Afficher la liste des articles" }));
+        }
+        let (min, max) = modele::COLONNES[i];
+        if rep.double_clicked() {
+            self.reg.colonnes[i] = 0.0;
+            self.reg.colonnes_repliees[i] = false;
+            self.sale_reg = true;
+        } else if rep.clicked() && repliee {
+            self.reg.colonnes_repliees[i] = false;
+            self.sale_reg = true;
+        } else if let Some(q) = rep.interact_pointer_pos().filter(|_| rep.dragged()) {
+            let voulue = q.x - gauche - 7.0;
+            let replie = voulue < min * 0.5;
+            let part = voulue.clamp(min, max) / z.width();
+            if replie != repliee || (!replie && part != self.reg.colonnes[i]) {
+                self.reg.colonnes_repliees[i] = replie;
+                if !replie {
+                    self.reg.colonnes[i] = part;
+                }
+                self.sale_reg = true;
+            }
+        }
+        let survol = rep.hovered() || rep.dragged();
+        if survol {
+            ui.ctx().set_cursor_icon(if repliee && !rep.dragged() { CursorIcon::PointingHand } else { CursorIcon::ResizeHorizontal });
+        }
+        // une colonne repliée garde un trait visible pour qu'on la retrouve
+        if survol || repliee {
+            let c = if rep.dragged() { p.accent } else if survol { p.ink } else { p.line };
+            let h = if repliee && !survol { 48.0 } else { z.height() * 0.25 };
+            ui.painter().line_segment([pos2(x, z.center().y - h), pos2(x, z.center().y + h)], Stroke::new(2.0_f32, c));
+        }
+    }
+
     fn bords(&self, ctx: &Context, r: Rect) -> bool {
         if ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
             return false;
@@ -2803,20 +2846,29 @@ impl eframe::App for App {
             if self.seul && self.page == Page::Lecture && self.courant().is_some() {
                 self.panneau_lecture(ui, &p, z);
             } else {
-                let l1 = (r.width() * 0.17).clamp(190.0, 232.0);
-                let l2 = (r.width() * 0.30).clamp(280.0, 440.0);
-                let col = |x: f32, l: f32| Rect::from_min_size(pos2(x, z.top()), vec2(l, z.height()));
-                self.colonne_flux(ui, &p, col(z.left(), l1));
                 // ces pages prennent aussi la place de la liste, les réglages seulement s'ils sont à l'étroit
-                let x = if self.page == Page::Flux || (self.page == Page::Reglages && r.width() < 1240.0) {
-                    z.left() + l1 + 14.0
+                let liste = !(self.page == Page::Flux || (self.page == Page::Reglages && r.width() < 1240.0));
+                let [l1, l2] = largeurs(r.width(), z.width(), liste, self.reg.colonnes, self.reg.colonnes_repliees);
+                let col = |x: f32, l: f32| Rect::from_min_size(pos2(x, z.top()), vec2(l, z.height()));
+                if l1 > 0.0 {
+                    self.colonne_flux(ui, &p, col(z.left(), l1));
+                }
+                let x2 = z.left() + l1 + 14.0;
+                let x = if liste {
+                    if l2 > 0.0 {
+                        self.colonne_articles(ui, &p, col(x2, l2));
+                    }
+                    x2 + l2 + 14.0
                 } else {
-                    self.colonne_articles(ui, &p, col(z.left() + l1 + 14.0, l2));
-                    z.left() + l1 + l2 + 28.0
+                    x2
                 };
                 let seul = std::mem::take(&mut self.seul);
                 self.panneau_lecture(ui, &p, col(x, z.right() - x));
                 self.seul |= seul;
+                self.poignee(ui, &p, z, 0, z.left(), l1);
+                if liste {
+                    self.poignee(ui, &p, z, 1, x2, l2);
+                }
             }
         });
         self.fenetre_ajout(ctx, &p, ctx.screen_rect());
@@ -2846,6 +2898,28 @@ impl eframe::App for App {
         self.enregistre(&Context::default(), true);
         self.synchro_de_fin();
     }
+}
+
+/// Largeurs des colonnes des flux et des articles : celles choisies à la souris (en part de la zone),
+/// sinon automatiques, 0 pour une colonne repliée ; la lecture garde toujours de la place.
+fn largeurs(fenetre: f32, zone: f32, liste: bool, choisies: [f32; 2], repliees: [bool; 2]) -> [f32; 2] {
+    const LECTURE: f32 = 360.0;
+    let [(min1, max1), (min2, max2)] = modele::COLONNES;
+    let choisie = |i: usize, auto: f32| if choisies[i] > 0.0 { choisies[i] * zone } else { auto };
+    let mut l1 = if repliees[0] { 0.0 } else { choisie(0, (fenetre * 0.17).clamp(190.0, 232.0)).clamp(min1, max1) };
+    let mut l2 = if !liste || repliees[1] { 0.0 } else { choisie(1, (fenetre * 0.30).clamp(280.0, 440.0)).clamp(min2, max2) };
+    let gouttieres = if liste { 28.0 } else { 14.0 };
+    // si la fenêtre est trop étroite, la liste cède d'abord, puis les flux
+    let mut trop = l1 + l2 + gouttieres + LECTURE - zone;
+    if trop > 0.0 && l2 > 0.0 {
+        let cede = trop.min(l2 - min2);
+        l2 -= cede;
+        trop -= cede;
+    }
+    if trop > 0.0 && l1 > 0.0 {
+        l1 = (l1 - trop).max(min1);
+    }
+    [l1, l2]
 }
 
 #[cfg(test)]
@@ -2885,6 +2959,26 @@ mod tests {
         assert!(!geste(40, 50.0, false));
         p.avance(3.0);
         assert!(!p.suit(50.0, true));
+    }
+
+    #[test]
+    fn largeurs_des_colonnes() {
+        let proche = |a: [f32; 2], b: [f32; 2]| assert!(a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.01), "{a:?} au lieu de {b:?}");
+        // automatiques
+        proche(largeurs(1280.0, 1240.0, true, [0.0; 2], [false; 2]), [217.6, 384.0]);
+        // en part de la zone : elles suivent la fenêtre
+        proche(largeurs(1280.0, 1000.0, true, [0.2, 0.3], [false; 2]), [200.0, 300.0]);
+        proche(largeurs(2000.0, 2000.0, true, [0.2, 0.3], [false; 2]), [400.0, 600.0]);
+        // bornées en pixels
+        proche(largeurs(2000.0, 2000.0, true, [0.7, 0.05], [false; 2]), [480.0, 220.0]);
+        // trop étroit : la liste cède d'abord, jusqu'à son minimum, puis les flux
+        proche(largeurs(1000.0, 960.0, true, [0.3, 0.5], [false; 2]), [288.0, 284.0]);
+        proche(largeurs(1000.0, 800.0, true, [0.3, 0.5], [false; 2]), [192.0, 220.0]);
+        // repliées : 0, et la place revient aux autres
+        proche(largeurs(1280.0, 1240.0, true, [0.0; 2], [true, false]), [0.0, 384.0]);
+        proche(largeurs(1280.0, 1240.0, true, [0.0; 2], [true, true]), [0.0, 0.0]);
+        // sans liste, la deuxième colonne n'existe pas
+        proche(largeurs(1280.0, 1240.0, false, [0.0, 0.5], [false; 2]), [217.6, 0.0]);
     }
 
     #[test]

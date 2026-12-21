@@ -254,6 +254,9 @@ pub enum Densite {
     Aeree,
 }
 
+/// Bornes des largeurs des colonnes des flux et des articles, en pixels.
+pub const COLONNES: [(f32, f32); 2] = [(160.0, 480.0), (220.0, 900.0)];
+
 /// Réglages propres à cette machine.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -268,6 +271,11 @@ pub struct Reglages {
     pub densite: Densite,
     pub minutes: u32,
     pub fenetre: [f32; 2],
+    /// Largeurs des colonnes des flux et des articles, choisies à la souris, en part de la largeur
+    /// disponible pour qu'elles suivent la fenêtre ; 0 laisse la largeur automatique.
+    pub colonnes: [f32; 2],
+    /// Colonnes des flux et des articles repliées à la souris.
+    pub colonnes_repliees: [bool; 2],
     pub images: bool,
     pub vignettes: bool,
     /// Laisser les articles lus dans les listes.
@@ -298,6 +306,8 @@ impl Default for Reglages {
             densite: Densite::Normale,
             minutes: 30,
             fenetre: [1280.0, 800.0],
+            colonnes: [0.0, 0.0],
+            colonnes_repliees: [false, false],
             images: true,
             vignettes: true,
             montre_lus: false,
@@ -334,6 +344,8 @@ impl Reglages {
         self.interligne = ok(self.interligne, 1.2, 2.2, d.interligne);
         self.largeur = ok(self.largeur, 360.0, 1000.0, d.largeur);
         self.minutes = self.minutes.clamp(5, 1440);
+        // une part hors de ]0, 1[ (ou une ancienne largeur en pixels) redevient automatique
+        self.colonnes = self.colonnes.map(|v| if v.is_finite() && v > 0.0 && v < 1.0 { v.clamp(0.05, 0.7) } else { 0.0 });
         self.fenetre = [ok(self.fenetre[0], 1000.0, 8000.0, d.fenetre[0]), ok(self.fenetre[1], 600.0, 5000.0, d.fenetre[1])];
         self
     }

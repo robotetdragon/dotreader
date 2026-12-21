@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 
 /// Attente après un changement, pour envoyer plusieurs gestes d'un coup.
 const REPOS: Duration = Duration::from_secs(20);
+/// Écart minimal entre deux synchros lancées par un retour dans l'appli, pour qu'aller et venir
+/// entre les fenêtres ne relance pas sans cesse.
+const RETOUR: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 pub struct Lien {
@@ -26,6 +29,10 @@ pub struct Lien {
     pub erreur: Option<String>,
     pub derniere: Option<DateTime<Local>>,
     prochaine: Option<Instant>,
+    /// Début de la dernière synchro.
+    depart: Option<Instant>,
+    /// La fenêtre avait le focus à l'image précédente.
+    focus: bool,
     /// Change quand le compte change : les réponses d'avant sont ignorées.
     numero: u64,
     /// Articles gardés ailleurs, dont le texte reste à télécharger.
@@ -79,6 +86,7 @@ impl App {
         let Some(compte) = self.reg.synchro.clone().filter(|_| !self.lien.en_cours) else { return };
         self.lien.en_cours = true;
         self.lien.prochaine = None;
+        self.lien.depart = Some(Instant::now());
         let (tx, ctx, numero, connu) = (self.tx.clone(), ctx.clone(), self.lien.numero, self.lien.secret.clone());
         let (parti, commun, fiches, presents) = (self.abos.clone(), self.lien.commun.clone(), self.fiches(), self.presents());
         let google = self.coffre.cle_google();
@@ -175,7 +183,12 @@ impl App {
 
     /// À chaque image : envoie les changements récents et complète les articles venus d'ailleurs.
     pub(super) fn suit_synchro(&mut self, ctx: &Context) {
-        if self.lien.prochaine.is_some_and(|t| Instant::now() >= t) {
+        let focus = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        let revient = focus && !self.lien.focus && self.lien.depart.is_none_or(|t| t.elapsed() >= RETOUR);
+        // en partant, les changements en attente partent tout de suite, pour les retrouver sur une autre machine
+        let part = !focus && self.lien.focus && self.lien.prochaine.is_some();
+        self.lien.focus = focus;
+        if revient || part || self.lien.prochaine.is_some_and(|t| Instant::now() >= t) {
             self.synchronise(ctx);
         }
         while !self.lien.a_completer.is_empty() && self.complets.values().filter(|c| matches!(c, Complet::EnCours)).count() < 3 {

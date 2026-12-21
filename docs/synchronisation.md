@@ -28,7 +28,7 @@ Le texte des articles est téléchargé par chaque machine. Les réglages de lec
 
 ## Quand
 
-Au démarrage, à chaque actualisation, 20 secondes après un changement et à la fermeture. Sans réseau, tout continue de marcher et part à la synchro suivante.
+Au démarrage, à chaque actualisation, 20 secondes après un changement, quand on revient dans l'appli (au plus une fois toutes les 30 secondes), et à la fermeture. Quand on quitte la fenêtre, les changements en attente partent tout de suite. Sans réseau, tout continue de marcher et part à la synchro suivante.
 
 ## Règles de fusion
 
