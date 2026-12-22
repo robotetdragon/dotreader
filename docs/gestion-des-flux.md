@@ -50,7 +50,7 @@ Quand des flux ne répondent pas, la barre du haut dit combien. Un clic dessus o
 
 ## Flux morts
 
-Le filtre « Morts » et le compteur du bouton « Gérer les flux », visible au survol, retiennent :
+Le filtre « Morts » et le compteur affiché à côté de « Gérer les flux », dans le menu, retiennent :
 
 | Cas | Règle |
 |---|---|

@@ -112,7 +112,7 @@ fn note(a: &Article, blocs: &[Bloc]) -> String {
 fn bloc(b: &Bloc) -> String {
     match b.genre {
         Genre::Image => b.image.as_ref().map(image).unwrap_or_default(),
-        Genre::Titre => {
+        Genre::Titre(_) => {
             // un intertitre est déjà en gras
             let f: Vec<Frag> = b.frags.iter().map(|f| Frag { gras: false, ..f.clone() }).collect();
             format!("## {}", en_ligne(&f, false).replace("  \n", " "))

@@ -3,6 +3,7 @@
 mod app;
 mod complet;
 mod copies;
+mod css;
 mod dessin;
 #[cfg(debug_assertions)]
 mod essai;
@@ -30,9 +31,13 @@ fn main() -> eframe::Result<()> {
     if maj::remplace_si_demande() {
         return Ok(());
     }
-    let coffre = modele::Coffre::ouvre();
+    let mut coffre = modele::Coffre::ouvre();
     let reg = coffre.reglages();
     langue::choisit(reg.langue);
+    if !coffre.reserve() {
+        rfd::MessageDialog::new().set_title("DotReader").set_description(langue::tr("DotReader est déjà ouvert.")).show();
+        return Ok(());
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("DotReader")

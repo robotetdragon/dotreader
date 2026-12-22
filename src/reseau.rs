@@ -5,9 +5,11 @@ use crate::texte;
 use reqwest::blocking::Client;
 use reqwest::Url;
 use std::io::Read;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const TAILLE_MAX: u64 = 15 * 1024 * 1024;
+/// Temps laissé à un téléchargement entier : le délai du client ne vaut que pour chaque lecture.
+const DUREE_MAX: Duration = Duration::from_secs(60);
 
 pub struct Lu {
     pub titre: String,
@@ -77,12 +79,28 @@ fn demande(c: &Client, url: &str, accepte: &str) -> Result<Page, String> {
         let (_, s) = v.split_once("charset=")?;
         Some(s.split(';').next()?.trim().trim_matches('"').to_string())
     });
-    let mut corps = vec![];
-    r.take(TAILLE_MAX + 1).read_to_end(&mut corps).map_err(|_| "Le téléchargement s’est interrompu.".to_string())?;
-    if corps.len() as u64 > TAILLE_MAX {
-        return Err("Le fichier est trop gros.".into());
-    }
+    let corps = lit_corps(r, Instant::now() + DUREE_MAX)?;
     Ok(Page { url, charset, corps })
+}
+
+/// Lit tout, sans dépasser la taille permise ni l'échéance, même si le site envoie au compte-gouttes.
+fn lit_corps(mut r: impl Read, fin: Instant) -> Result<Vec<u8>, String> {
+    let mut corps = vec![];
+    let mut bloc = [0; 32 * 1024];
+    loop {
+        match r.read(&mut bloc) {
+            Ok(0) => return Ok(corps),
+            Ok(n) => corps.extend_from_slice(&bloc[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return Err("Le téléchargement s’est interrompu.".into()),
+        }
+        if corps.len() as u64 > TAILLE_MAX {
+            return Err("Le fichier est trop gros.".into());
+        }
+        if Instant::now() > fin {
+            return Err("Le site met trop de temps à répondre.".into());
+        }
+    }
 }
 
 pub fn analyse(corps: &[u8], base: &str) -> Option<Lu> {
@@ -180,6 +198,14 @@ pub fn nomme(mut l: Lu, u: &Url) -> Lu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn corps_borne_en_taille_et_en_temps() {
+        let plus_tard = Instant::now() + Duration::from_secs(60);
+        assert_eq!(lit_corps(&b"bonjour"[..], plus_tard).unwrap(), b"bonjour");
+        assert!(lit_corps(std::io::repeat(1), plus_tard).unwrap_err().contains("trop gros"));
+        assert!(lit_corps(std::io::repeat(1), Instant::now()).unwrap_err().contains("trop de temps"));
+    }
 
     #[test]
     fn adresses() {

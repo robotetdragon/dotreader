@@ -64,6 +64,7 @@ impl Images {
                 let Some(t) = rx.lock().ok().and_then(|r| r.recv().ok()) else { break };
                 if t.affiche && !voulues.lock().is_ok_and(|v| v.contains(&t.url)) {
                     let _ = tx.send((t.url, Arrivee::Sautee));
+                    ctx.request_repaint();
                     continue;
                 }
                 // une image piégée ne doit pas arrêter ce thread
@@ -107,6 +108,11 @@ impl Images {
         for u in urls {
             self.demande(&u);
         }
+    }
+
+    /// Les images qui n'ont pas pu venir seront redemandées.
+    pub fn oublie_ratees(&mut self) {
+        self.etats.retain(|_, e| !matches!(e, Etat::Ratee));
     }
 
     pub fn demande(&mut self, url: &str) {

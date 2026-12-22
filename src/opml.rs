@@ -8,7 +8,7 @@ use std::collections::HashSet;
 pub type Entree = (String, String, Option<String>);
 
 pub fn lit(octets: &[u8]) -> Result<Vec<Entree>, String> {
-    let texte = reseau::decode(octets, None);
+    let texte = reseau::decode(octets, encodage(octets).as_deref());
     let doc = roxmltree::Document::parse(texte.trim_start_matches('\u{FEFF}').trim_start()).map_err(|_| "Ce fichier n’est pas un OPML lisible.".to_string())?;
     if !doc.root_element().tag_name().name().eq_ignore_ascii_case("opml") {
         return Err("Ce fichier n’est pas un OPML lisible.".into());
@@ -33,6 +33,15 @@ pub fn lit(octets: &[u8]) -> Result<Vec<Entree>, String> {
         return Err("Ce fichier ne contient aucun flux.".into());
     }
     Ok(v)
+}
+
+/// L'encodage annoncé en tête du XML : <?xml version="1.0" encoding="ISO-8859-1"?>
+fn encodage(octets: &[u8]) -> Option<String> {
+    let debut = String::from_utf8_lossy(&octets[..octets.len().min(200)]).into_owned();
+    let entete = debut.trim_start_matches('\u{FEFF}').trim_start().strip_prefix("<?xml")?.split("?>").next()?;
+    let s = entete.split_once("encoding")?.1.trim_start().strip_prefix('=')?.trim_start();
+    let guillemet = s.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    Some(s[1..].split(guillemet).next()?.to_string())
 }
 
 /// Sans tenir compte des majuscules : certains logiciels écrivent « xmlurl ».
@@ -75,6 +84,14 @@ fn net(t: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encodage_du_fichier() {
+        let xml = "<?xml version='1.0' encoding='ISO-8859-1'?><opml><body><outline text='Actualités' xmlUrl='https://ex.fr/f'/></body></opml>";
+        let latin1: Vec<u8> = xml.chars().map(|c| c as u8).collect();
+        assert_eq!(lit(&latin1).unwrap()[0].1, "Actualités");
+        assert_eq!(lit(xml.replace("ISO-8859-1", "UTF-8").as_bytes()).unwrap()[0].1, "Actualités");
+    }
 
     #[test]
     fn aller_retour() {

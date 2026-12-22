@@ -1,6 +1,6 @@
 //! Petits composants dessinés à la main, partagés par les panneaux.
 
-use crate::theme::{self, Pal};
+use crate::theme::{corps, rond, self, Pal, TRAIT};
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{vec2, Align2, Color32, CursorIcon, FontId, Galley, Id, Pos2, Rect, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType};
 use std::sync::Arc;
@@ -37,14 +37,20 @@ pub fn pilule(ui: &mut Ui, p: &Pal, t: &str, police: FontId, choisi: bool) -> Re
     pilule_dans(ui, p, r, id, t, police, choisi, true)
 }
 
+/// Trait d'icône aux bouts ronds.
+pub fn trait_rond(ui: &Ui, pts: &[Pos2], c: Color32) {
+    ui.painter().add(egui::Shape::line(pts.to_vec(), Stroke::new(TRAIT, c)));
+    for q in pts {
+        ui.painter().circle_filled(*q, TRAIT / 2.0, c);
+    }
+}
+
 /// Une case à cocher.
 pub fn coche(ui: &Ui, p: &Pal, o: Pos2, oui: bool) {
     let c = Rect::from_center_size(o, vec2(18.0, 18.0));
-    ui.painter().rect(c, 5.0, if oui { p.ink } else { p.body }, Stroke::new(1.0_f32, if oui { p.ink } else { p.line }));
+    ui.painter().rect(c, rond::PETIT, if oui { p.ink } else { p.body }, Stroke::new(1.0_f32, if oui { p.ink } else { p.line }));
     if oui {
-        let t = Stroke::new(1.8_f32, p.body);
-        ui.painter().line_segment([o + vec2(-4.0, 0.0), o + vec2(-1.2, 3.2)], t);
-        ui.painter().line_segment([o + vec2(-1.2, 3.2), o + vec2(4.4, -3.4)], t);
+        trait_rond(ui, &[o + vec2(-4.0, 0.0), o + vec2(-1.2, 3.2), o + vec2(4.4, -3.4)], p.body);
     }
 }
 
@@ -103,45 +109,41 @@ pub fn touche(ui: &Ui, p: &Pal, r: Rect, nom: &str, bulle: &str, s: Signe, ton: 
     };
     let peintre = ui.painter();
     if !p.sombre {
-        peintre.rect_filled(r.translate(vec2(0.0, 2.0)), 9.0, p.ombre);
+        peintre.rect_filled(r.translate(vec2(0.0, 2.0)), rond::MOYEN, p.ombre);
     }
     let r = if appui { r.translate(vec2(0.0, 1.0)) } else { r };
     let trait_ = if p.sombre && ton == Ton::Normal { Stroke::new(1.0_f32, p.line) } else { Stroke::NONE };
-    peintre.rect(r, 9.0, fond, trait_);
+    peintre.rect(r, rond::MOYEN, fond, trait_);
     let c = r.center();
     match s {
         Signe::Haut => triangle(ui, c, -1.0, encre),
         Signe::Bas => triangle(ui, c, 1.0, encre),
         Signe::Cadre => {
-            let t = Stroke::new(1.6_f32, encre);
             for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 let a = c + vec2(5.5 * sx, 5.5 * sy);
-                peintre.line_segment([a + vec2(sx, 0.0), a - vec2(3.5 * sx, 0.0)], t);
-                peintre.line_segment([a, a - vec2(0.0, 3.5 * sy)], t);
+                trait_rond(ui, &[a - vec2(3.8 * sx, 0.0), a, a - vec2(0.0, 3.8 * sy)], encre);
             }
         }
         Signe::Point(true) => {
             peintre.circle_filled(c, 4.5, p.accent);
         }
         Signe::Point(false) => {
-            peintre.circle_stroke(c, 4.5, Stroke::new(1.6_f32, encre));
+            peintre.circle_stroke(c, 4.5, Stroke::new(TRAIT, encre));
         }
         Signe::Exporte => {
-            let t = Stroke::new(1.6_f32, encre);
-            peintre.line_segment([c + vec2(0.0, -6.5), c + vec2(0.0, 2.0)], t);
-            peintre.line_segment([c + vec2(-3.2, -0.8), c + vec2(0.0, 2.4)], t);
-            peintre.line_segment([c + vec2(3.2, -0.8), c + vec2(0.0, 2.4)], t);
+            trait_rond(ui, &[c + vec2(0.0, -6.5), c + vec2(0.0, 2.4)], encre);
+            trait_rond(ui, &[c + vec2(-3.2, -0.8), c + vec2(0.0, 2.4), c + vec2(3.2, -0.8)], encre);
             let bac = [vec2(-6.5, 2.8), vec2(-6.5, 6.5), vec2(6.5, 6.5), vec2(6.5, 2.8)];
-            peintre.add(egui::Shape::line(bac.map(|v| c + v).to_vec(), t));
+            trait_rond(ui, &bac.map(|v| c + v), encre);
         }
         Signe::Texte(t) => {
             peintre.text(c, Align2::CENTER_CENTER, t, theme::sans(if t == "Aa" { 15.5 } else { 13.5 }), encre);
         }
         Signe::Voyant(t, on) => {
-            let l = largeur(ui, t, theme::sans(13.5));
+            let l = largeur(ui, t, theme::sans(corps::COURANT));
             let x = c.x - (l + 13.0) / 2.0;
             peintre.circle_filled(Pos2::new(x + 3.0, c.y), 3.0, if on { p.accent } else if p.sombre { p.dim.gamma_multiply(0.5) } else { p.line });
-            peintre.text(Pos2::new(x + 13.0, c.y), Align2::LEFT_CENTER, t, theme::sans(13.5), encre);
+            peintre.text(Pos2::new(x + 13.0, c.y), Align2::LEFT_CENTER, t, theme::sans(corps::COURANT), encre);
         }
     }
     contour_focus(ui, p, &rep, 10.0);
@@ -155,32 +157,32 @@ fn triangle(ui: &Ui, c: Pos2, sens: f32, encre: Color32) {
 
 /// Petit bouton rond avec une flèche vers le haut ou le bas.
 pub fn fleche(ui: &Ui, p: &Pal, c: Pos2, id: Id, nom: &str, haut: bool, actif: bool) -> bool {
-    let trait_ = |c| Stroke::new(1.6_f32, c);
     let s = if haut { 1.0 } else { -1.0 };
     let pts = |c: Pos2| [c + vec2(-4.5, 2.2 * s), c + vec2(0.0, -2.3 * s), c + vec2(4.5, 2.2 * s)];
     if !actif {
-        let [a, b, d] = pts(c);
-        ui.painter().line_segment([a, b], trait_(p.line));
-        ui.painter().line_segment([b, d], trait_(p.line));
+        trait_rond(ui, &pts(c), p.line);
         return false;
     }
     let rep = bouton(ui, Rect::from_center_size(c, vec2(30.0, 30.0)), id, nom).on_hover_text(nom);
     if rep.hovered() {
         ui.painter().circle_filled(c, 14.0, p.survol);
     }
-    let [a, b, d] = pts(c);
-    ui.painter().line_segment([a, b], trait_(p.ink));
-    ui.painter().line_segment([b, d], trait_(p.ink));
+    trait_rond(ui, &pts(c), p.ink);
     contour_focus(ui, p, &rep, 15.0);
     rep.clicked()
+}
+
+/// Le signe d'un menu.
+pub fn trois_traits(ui: &Ui, c: Pos2, couleur: Color32) {
+    for y in [-4.5, 0.0, 4.5] {
+        trait_rond(ui, &[c + vec2(-6.5, y), c + vec2(6.5, y)], couleur);
+    }
 }
 
 /// Petite flèche d'un dossier : vers le bas s'il est ouvert, vers la droite sinon.
 pub fn chevron(ui: &Ui, c: Pos2, ouvert: bool, couleur: Color32) {
     let v = if ouvert { [vec2(-4.0, -2.0), vec2(0.0, 2.0), vec2(4.0, -2.0)] } else { [vec2(-2.0, -4.0), vec2(2.0, 0.0), vec2(-2.0, 4.0)] };
-    let t = Stroke::new(1.6_f32, couleur);
-    ui.painter().line_segment([c + v[0], c + v[1]], t);
-    ui.painter().line_segment([c + v[1], c + v[2]], t);
+    trait_rond(ui, &v.map(|v| c + v), couleur);
 }
 
 /// Marque-page, plein quand l'article est gardé.
@@ -201,7 +203,7 @@ fn pos_haut(c: Pos2, h: f32) -> Pos2 {
     c - vec2(0.0, h)
 }
 
-pub fn croix(ui: &Ui, c: Pos2, t: f32, s: Stroke) {
-    ui.painter().line_segment([c - vec2(t, t), c + vec2(t, t)], s);
-    ui.painter().line_segment([c + vec2(-t, t), c + vec2(t, -t)], s);
+pub fn croix(ui: &Ui, c: Pos2, t: f32, couleur: Color32) {
+    trait_rond(ui, &[c - vec2(t, t), c + vec2(t, t)], couleur);
+    trait_rond(ui, &[c + vec2(-t, t), c + vec2(t, -t)], couleur);
 }

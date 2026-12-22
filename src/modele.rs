@@ -4,7 +4,10 @@ use crate::suivi::Suivis;
 use crate::synchro::Compte;
 use crate::langue::{self, Langue};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fs::File;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Articles gardés par flux, en plus des sauvegardés.
@@ -280,6 +283,8 @@ pub struct Reglages {
     pub vignettes: bool,
     /// Laisser les articles lus dans les listes.
     pub montre_lus: bool,
+    /// Règles CSS ajoutées à l'affichage des articles (voir `css`).
+    pub css: String,
     /// Mots qui masquent un article quand son titre les contient.
     pub mots: Vec<String>,
     /// Chercher une nouvelle version au démarrage.
@@ -311,6 +316,7 @@ impl Default for Reglages {
             images: true,
             vignettes: true,
             montre_lus: false,
+            css: String::new(),
             mots: vec![],
             cherche_versions: true,
             replies: BTreeSet::new(),
@@ -354,6 +360,10 @@ impl Reglages {
 /// Le dossier de données et ses fichiers.
 pub struct Coffre {
     dossier: PathBuf,
+    /// Présents mais impossibles à lire (tenus par un autre programme) : ne pas les écraser.
+    proteges: RefCell<HashSet<PathBuf>>,
+    /// Tenu tant que l'appli est ouverte.
+    verrou: Option<File>,
 }
 
 impl Coffre {
@@ -363,18 +373,33 @@ impl Coffre {
             .map(PathBuf::from)
             .or_else(|| dirs::data_dir().map(|d| d.join("DotReader")))
             .unwrap_or_else(|| PathBuf::from("DotReader"));
-        Self { dossier }
+        Self { dossier, proteges: Default::default(), verrou: None }
     }
 
     #[cfg(test)]
     pub fn dans(dossier: PathBuf) -> Self {
-        Self { dossier }
+        Self { dossier, proteges: Default::default(), verrou: None }
+    }
+
+    /// Faux si DotReader est déjà ouvert sur ces données : deux fenêtres s'effaceraient l'une l'autre.
+    pub fn reserve(&mut self) -> bool {
+        let f = std::fs::create_dir_all(&self.dossier).and_then(|_| File::create(self.dossier.join("verrou")));
+        // sans verrou possible (disque réseau…), mieux vaut s'ouvrir quand même
+        let Ok(f) = f else { return true };
+        if matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+            return false;
+        }
+        self.verrou = Some(f);
+        true
+    }
+    pub fn libere(&mut self) {
+        self.verrou = None;
     }
 
     /// Les abonnements, et vrai si le fichier existait mais était illisible.
     pub fn abonnements(&self) -> (Abonnements, bool) {
         let existe = self.existe();
-        match lit::<Abonnements>(&self.dossier.join("dotreader.json")) {
+        match self.lit::<Abonnements>(&self.dossier.join("dotreader.json")) {
             Some(mut a) => {
                 a.regroupe();
                 (a, false)
@@ -393,13 +418,13 @@ impl Coffre {
         self.dossier.join("copies")
     }
     pub fn articles(&self) -> Vec<Article> {
-        lit(&self.dossier.join("articles.json")).unwrap_or_default()
+        self.lit(&self.dossier.join("articles.json")).unwrap_or_default()
     }
     pub fn reglages(&self) -> Reglages {
-        lit::<Reglages>(&self.dossier.join("reglages.json")).unwrap_or_default().borne()
+        self.lit::<Reglages>(&self.dossier.join("reglages.json")).unwrap_or_default().borne()
     }
     pub fn suivis(&self) -> Suivis {
-        lit(&self.dossier.join("suivi.json")).unwrap_or_default()
+        self.lit(&self.dossier.join("suivi.json")).unwrap_or_default()
     }
     /// La clé Google choisie dans les réglages.
     pub fn cle_google(&self) -> PathBuf {
@@ -407,52 +432,86 @@ impl Coffre {
     }
     /// Dernier état commun avec les autres machines.
     pub fn commun(&self) -> Option<Abonnements> {
-        lit(&self.dossier.join("synchro.json"))
+        self.lit(&self.dossier.join("synchro.json"))
     }
     pub fn ecrit_commun(&self, a: Option<&Abonnements>) -> std::io::Result<()> {
         let f = self.dossier.join("synchro.json");
         match a {
-            Some(a) => ecrit(&f, a),
+            Some(a) => self.ecrit(&f, a),
             None => std::fs::remove_file(f),
         }
     }
     pub fn ecrit_cle_google(&self, c: &[u8]) -> std::io::Result<()> {
         std::fs::create_dir_all(&self.dossier)?;
-        std::fs::write(self.cle_google(), c)
+        ecrit_octets(&self.cle_google(), c)
     }
     pub fn ecrit_suivis(&self, s: &Suivis) -> std::io::Result<()> {
-        ecrit(&self.dossier.join("suivi.json"), s)
+        self.ecrit(&self.dossier.join("suivi.json"), s)
     }
     pub fn ecrit_abonnements(&self, a: &Abonnements) -> std::io::Result<()> {
-        ecrit(&self.dossier.join("dotreader.json"), a)
+        self.ecrit(&self.dossier.join("dotreader.json"), a)
     }
     pub fn ecrit_articles(&self, a: &[Article]) -> std::io::Result<()> {
-        ecrit(&self.dossier.join("articles.json"), a)
+        self.ecrit(&self.dossier.join("articles.json"), a)
     }
     pub fn ecrit_reglages(&self, r: &Reglages) -> std::io::Result<()> {
-        ecrit(&self.dossier.join("reglages.json"), r)
+        self.ecrit(&self.dossier.join("reglages.json"), r)
+    }
+
+    fn lit<T: DeserializeOwned>(&self, chemin: &Path) -> Option<T> {
+        let r = lit(chemin);
+        if r.is_err() {
+            self.proteges.borrow_mut().insert(chemin.into());
+        }
+        r.ok().flatten()
+    }
+    fn ecrit<T: Serialize + ?Sized>(&self, chemin: &Path, v: &T) -> std::io::Result<()> {
+        if self.proteges.borrow().contains(chemin) {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        ecrit(chemin, v)
     }
 }
 
-/// `None` si le fichier n'existe pas. Un fichier illisible est mis de côté, jamais écrasé.
-fn lit<T: DeserializeOwned>(chemin: &Path) -> Option<T> {
-    let texte = std::fs::read(chemin).ok()?;
-    match serde_json::from_slice(&texte) {
+/// `None` si le fichier n'existe pas ou s'il est abîmé : il est alors mis de côté, jamais écrasé.
+/// Une erreur s'il est là mais ne se laisse pas ouvrir, après plusieurs essais.
+fn lit<T: DeserializeOwned>(chemin: &Path) -> std::io::Result<Option<T>> {
+    let mut essais = 5;
+    let texte = loop {
+        match std::fs::read(chemin) {
+            Ok(t) => break t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if essais == 0 => return Err(e),
+            Err(_) => {
+                essais -= 1;
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        }
+    };
+    Ok(match serde_json::from_slice(&texte) {
         Ok(v) => Some(v),
         Err(_) => {
             let _ = std::fs::rename(chemin, chemin.with_extension(format!("illisible-{}", maintenant())));
             None
         }
-    }
+    })
 }
 
 /// Écrit à côté puis renomme : une coupure ne laisse jamais un fichier à moitié écrit.
 pub fn ecrit<T: Serialize + ?Sized>(chemin: &Path, v: &T) -> std::io::Result<()> {
+    ecrit_octets(chemin, &serde_json::to_vec(v)?)
+}
+
+fn ecrit_octets(chemin: &Path, octets: &[u8]) -> std::io::Result<()> {
     if let Some(d) = chemin.parent() {
         std::fs::create_dir_all(d)?;
     }
     let tmp = chemin.with_extension("tmp");
-    std::fs::write(&tmp, serde_json::to_vec(v)?)?;
+    let mut f = File::create(&tmp)?;
+    f.write_all(octets)?;
+    // sur le disque pour de bon avant de remplacer l'ancien
+    f.sync_all()?;
+    drop(f);
     std::fs::rename(&tmp, chemin)
 }
 
@@ -513,6 +572,29 @@ mod tests {
         fusionne(&mut c, &flux(), (0..300).map(|i| brut(&i.to_string(), Some(i))).collect(), &garde);
         assert_eq!(c.len(), MAX_PAR_FLUX + 1);
         assert!(c.iter().any(|a| a.id.ends_with("|0")));
+    }
+
+    #[test]
+    fn une_seule_fenetre_par_dossier() {
+        let d = std::env::temp_dir().join(format!("dotreader-verrou-{}", std::process::id()));
+        let (mut a, mut b) = (Coffre::dans(d.clone()), Coffre::dans(d.clone()));
+        assert!(a.reserve() && !b.reserve());
+        a.libere();
+        assert!(b.reserve());
+        b.libere();
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn fichier_inaccessible_jamais_ecrase() {
+        let d = std::env::temp_dir().join(format!("dotreader-bloque-{}", std::process::id()));
+        // un dossier à la place du fichier : présent, mais impossible à lire
+        std::fs::create_dir_all(d.join("dotreader.json")).unwrap();
+        let c = Coffre::dans(d.clone());
+        assert!(c.abonnements().1);
+        assert!(c.ecrit_abonnements(&Abonnements::depart()).is_err());
+        assert!(c.ecrit_articles(&[]).is_ok());
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

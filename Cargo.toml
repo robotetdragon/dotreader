@@ -23,6 +23,7 @@ base64 = "0.22"
 getrandom = "0.3"
 resvg = { version = "0.51", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
 roxmltree = "0.21"
+svgtypes = "0.16"
 scraper = { version = "0.20", default-features = false }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "gzip", "brotli", "deflate"] }
 chrono = "0.4"

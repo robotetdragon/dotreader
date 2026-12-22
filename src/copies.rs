@@ -124,6 +124,17 @@ pub fn restaure(abos: &mut Abonnements, articles: &mut Vec<Article>, c: Copie) {
     for id in abos.sauvegardes.difference(&neufs.sauvegardes) {
         neufs.retires.insert(id.clone(), t);
     }
+    // lus et non lus aussi, sinon le fichier partagé remettrait l'état d'avant
+    for (id, lu) in &abos.lus {
+        if !neufs.lus.contains_key(id) {
+            neufs.non_lus.insert(id.clone(), t.max(lu + 1));
+        }
+    }
+    for (id, lu) in &mut neufs.lus {
+        if let Some(n) = abos.non_lus.get(id) {
+            *lu = t.max(*n);
+        }
+    }
     let connus: HashSet<String> = articles.iter().map(|a| a.id.clone()).collect();
     articles.extend(c.articles.into_iter().filter(|a| !connus.contains(&a.id)));
     articles.retain(|a| neufs.contient(&a.flux) || neufs.sauvegardes.contains(&a.id));
@@ -173,6 +184,22 @@ mod tests {
         assert!(abos.flux[2].ajoute > 5);
         assert!(abos.lus.contains_key("lu"));
         assert_eq!(articles.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["garde"]);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn la_synchro_garde_les_lus_restaures() {
+        let d = dossier("lus");
+        let mut abos = Abonnements::depart();
+        abos.lus.insert("remis".into(), 1);
+        cree(&d, "pc", &abos, &[], &Reglages::default()).unwrap();
+        // depuis la copie : un article remis en non lu, un autre lu
+        abos.marque_non_lu("remis");
+        abos.marque_lu("depuis");
+        let partage = abos.clone();
+        restaure(&mut abos, &mut vec![], lit(&liste(&d)[0].chemin).unwrap());
+        let m = crate::fusion::fusionne(&abos, &partage, Some(&partage));
+        assert_eq!(m.lus.keys().collect::<Vec<_>>(), ["remis"]);
         std::fs::remove_dir_all(d).unwrap();
     }
 

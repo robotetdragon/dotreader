@@ -3,7 +3,7 @@ title: Architecture
 date: 2026-12-20
 tags: [dotreader, architecture]
 icon: LiNetwork
-sources: [src/main.rs, src/complet.rs, src/images.rs, src/formats.rs, src/suivi.rs, src/note.rs, src/opml.rs, src/app.rs, src/modele.rs, src/reseau.rs, src/recherche.rs, src/fusion.rs, src/synchro.rs, src/app/liaison.rs, src/app/trouves.rs, src/texte.rs, src/lecture.rs, src/dessin.rs, src/theme.rs, src/systeme.rs, src/icone.rs, src/essai.rs, build.rs]
+sources: [src/main.rs, src/complet.rs, src/images.rs, src/formats.rs, src/suivi.rs, src/note.rs, src/opml.rs, src/app.rs, src/modele.rs, src/reseau.rs, src/recherche.rs, src/fusion.rs, src/synchro.rs, src/app/liaison.rs, src/app/trouves.rs, src/texte.rs, src/css.rs, src/lecture.rs, src/dessin.rs, src/theme.rs, src/systeme.rs, src/icone.rs, src/essai.rs, build.rs]
 ---
 
 # Architecture
@@ -33,6 +33,7 @@ Un seul exécutable en Rust, avec egui/eframe 0.29 comme DotPlayer.
 | `src/langue.rs` | Langue de l'appli, traduction des textes ([Interface](interface.md#langues)) |
 | `src/textes.rs` | Tous les textes, dans les quatre langues |
 | `src/texte.rs` | HTML d'un article vers des blocs simples (titre, paragraphe, citation, liste, code) |
+| `src/css.rs` | Règles [CSS des articles](interface.md#css-des-articles) écrites par l'utilisateur |
 | `src/lecture.rs` | Affichage des blocs : liens cliquables, texte sélectionnable |
 | `src/dessin.rs` | Touches, pilules, texte tronqué |
 | `src/theme.rs` | Palettes et polices embarquées |
@@ -42,6 +43,8 @@ Un seul exécutable en Rust, avec egui/eframe 0.29 comme DotPlayer.
 | `src/essai.rs` | Pilotage de la fenêtre pour les essais, absent de la version finale |
 
 ## Trajet d'un article
+
+![Trajet d'un article : interface, autres threads et disque](captures/trajet-article.svg)
 
 1. `App::actualise` répartit les flux entre six threads au plus.
 2. Chaque thread appelle `reseau::lit_flux` et renvoie le résultat par un canal.

@@ -6,7 +6,7 @@ use crate::f;
 use crate::langue::tr;
 use crate::modele::Flux;
 use crate::reseau::Lu;
-use crate::theme::{self, Pal};
+use crate::theme::{corps, rond, self, Pal};
 use egui::{pos2, vec2, Align2, Color32, Context, Id, Pos2, Rect, ScrollArea, Sense, Stroke, UiBuilder};
 
 pub struct Trouve {
@@ -77,8 +77,8 @@ impl App {
         let r = Rect::from_center_size(ecran.center(), vec2(520.0, 154.0 + vu));
         egui::Area::new(Id::new("trouves")).order(egui::Order::Foreground).fixed_pos(r.min).show(ctx, |ui| {
             ui.allocate_rect(r, Sense::click());
-            ui.painter().rect(r, 14.0, p.panel, Stroke::new(1.0_f32, p.line));
-            ui.painter().text(r.min + vec2(24.0, 36.0), Align2::LEFT_CENTER, f!("{} flux trouvés", v.len()), theme::gras(21.0), p.ink);
+            ui.painter().rect(r, rond::PANNEAU, p.panel, Stroke::new(1.0_f32, p.line));
+            ui.painter().text(r.min + vec2(24.0, 36.0), Align2::LEFT_CENTER, f!("{} flux trouvés", v.len()), theme::gras(corps::SECTION), p.ink);
             let z = Rect::from_min_size(r.min + vec2(14.0, 64.0), vec2(r.width() - 22.0, vu));
             let mut u = ui.new_child(UiBuilder::new().id_salt("trouves").max_rect(z));
             ScrollArea::vertical().id_salt("trouves").auto_shrink(false).show(&mut u, |ui| {
@@ -93,12 +93,12 @@ impl App {
                     let encre = if t.present { p.dim } else { p.ink };
                     let n = t.lu.articles.len();
                     let compte = if t.present { tr("déjà ajouté").into() } else if n == 1 { tr("1 article").to_string() } else { f!("{} articles", n) };
-                    let lc = dessin::largeur(ui, &compte, theme::sans(13.0));
-                    ui.painter().text(pos2(z.right() - 12.0, z.top() + 17.0), Align2::RIGHT_CENTER, compte, theme::sans(13.0), p.dim);
-                    let g = dessin::texte(ui, &t.lu.titre, theme::sans(15.5), encre, z.width() - 68.0 - lc, 1);
+                    let lc = dessin::largeur(ui, &compte, theme::sans(corps::COURANT));
+                    ui.painter().text(pos2(z.right() - 12.0, z.top() + 17.0), Align2::RIGHT_CENTER, compte, theme::sans(corps::COURANT), p.dim);
+                    let g = dessin::texte(ui, &t.lu.titre, theme::sans(corps::TEXTE), encre, z.width() - 68.0 - lc, 1);
                     ui.painter().galley(pos2(z.left() + 42.0, z.top() + 7.0), g, encre);
                     let adresse = t.url.split_once("://").map_or(t.url.as_str(), |(_, a)| a);
-                    let g = dessin::texte(ui, adresse, theme::sans(13.0), p.dim, z.width() - 56.0, 1);
+                    let g = dessin::texte(ui, adresse, theme::sans(corps::COURANT), p.dim, z.width() - 56.0, 1);
                     ui.painter().galley(pos2(z.left() + 42.0, z.top() + 28.0), g, p.dim);
                     dessin::contour_focus(ui, p, &rep, 10.0);
                     if rep.clicked() && !t.present {
@@ -108,13 +108,13 @@ impl App {
             });
             let n = v.iter().filter(|t| t.coche).count();
             let mot = if n > 1 { f!("Ajouter les {}", n) } else { tr("Ajouter").into() };
-            let l = dessin::largeur(ui, &mot, theme::sans(15.0)) + 36.0;
+            let l = dessin::largeur(ui, &mot, theme::sans(corps::TEXTE)) + 36.0;
             let z = Rect::from_min_size(pos2(r.right() - 24.0 - l, r.bottom() - 56.0), vec2(l, 36.0));
             let non = Rect::from_min_size(pos2(z.left() - 100.0, z.top()), vec2(92.0, 36.0));
-            ferme |= dessin::pilule_dans(ui, p, non, Id::new("trouves-non"), tr("Annuler"), theme::sans(15.0), false, true).clicked();
+            ferme |= dessin::pilule_dans(ui, p, non, Id::new("trouves-non"), tr("Annuler"), theme::sans(corps::TEXTE), false, true).clicked();
             let rep = dessin::bouton(ui, z, Id::new("trouves-oui"), &mot);
             ui.painter().rect_filled(z, 18.0, if n > 0 { p.accent } else { p.accent.gamma_multiply(0.5) });
-            ui.painter().text(z.center(), Align2::CENTER_CENTER, &mot, theme::sans(15.0), p.sur_accent);
+            ui.painter().text(z.center(), Align2::CENTER_CENTER, &mot, theme::sans(corps::TEXTE), p.sur_accent);
             dessin::contour_focus(ui, p, &rep, 19.0);
             valide = (valide || rep.clicked()) && n > 0;
         });

@@ -3,6 +3,31 @@
 use crate::modele::{Police, Theme};
 use egui::{Color32, FontData, FontDefinitions, FontFamily, FontId};
 
+/// Corps de texte communs à DotPlayer et DotReader (voir docs/apercu-visuel.html).
+pub mod corps {
+    /// Texte secondaire et compteurs.
+    pub const NOTE: f32 = 12.0;
+    /// Texte courant des listes et des explications.
+    pub const COURANT: f32 = 14.0;
+    /// Boutons, réglages, noms des flux.
+    pub const TEXTE: f32 = 15.0;
+    pub const SECTION: f32 = 20.0;
+    pub const PAGE: f32 = 28.0;
+}
+
+/// Arrondis communs. Une pilule prend la moitié de sa hauteur.
+pub mod rond {
+    /// Vignettes, cases, entrées de menu.
+    pub const PETIT: f32 = 6.0;
+    /// Lignes de liste, champs, petites touches.
+    pub const MOYEN: f32 = 8.0;
+    /// Écran, panneaux et fenêtres.
+    pub const PANNEAU: f32 = 16.0;
+}
+
+/// Épaisseur des icônes en traits.
+pub const TRAIT: f32 = 1.5;
+
 #[derive(Clone, Copy)]
 pub struct Pal {
     pub sombre: bool,
@@ -53,7 +78,7 @@ const CLAIR: Pal = Pal {
     dim: hex(0x66665F),
     line: hex(0xD2D2CD),
     accent: hex(0xFF4F00),
-    accent_texte: hex(0xC63D00),
+    accent_texte: hex(0xB53800),
     sur_accent: hex(0x111111),
 };
 
@@ -135,10 +160,10 @@ pub fn applique(ctx: &egui::Context, p: &Pal) {
     v.selection.bg_fill = p.accent.gamma_multiply(0.45);
     v.selection.stroke = egui::Stroke::new(1.0_f32, p.accent);
     v.window_stroke = egui::Stroke::new(1.0_f32, p.line);
-    v.window_rounding = 14.0.into();
+    v.window_rounding = rond::PANNEAU.into();
     v.text_cursor.stroke = egui::Stroke::new(2.0_f32, p.accent);
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open, &mut v.widgets.noninteractive] {
-        w.rounding = 8.0.into();
+        w.rounding = rond::MOYEN.into();
         w.fg_stroke.color = p.ink;
         w.bg_stroke = egui::Stroke::new(1.0_f32, p.line);
     }

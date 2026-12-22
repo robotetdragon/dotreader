@@ -15,7 +15,8 @@ pub struct Frag {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Genre {
-    Titre,
+    /// Niveau, de 1 à 6.
+    Titre(u8),
     Para,
     Citation,
     /// Profondeur, et numéro pour une liste ordonnée.
@@ -157,7 +158,7 @@ pub fn brut(blocs: &[Bloc]) -> String {
 pub fn html(b: &Bloc) -> String {
     let net = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;").replace('\n', "<br>");
     let balise = match b.genre {
-        Genre::Titre => "h2",
+        Genre::Titre(n) => ["h1", "h2", "h3", "h4", "h5", "h6"][n.clamp(1, 6) as usize - 1],
         Genre::Citation => "blockquote",
         Genre::Code => "pre",
         _ => "p",
@@ -179,7 +180,7 @@ pub fn html(b: &Bloc) -> String {
 /// (« 54 commentaires », « À lire aussi ») et vignettes cliquables qui les suivent.
 pub fn coupe_la_queue(blocs: &mut Vec<Bloc>) {
     let queue = |b: &Bloc| match b.genre {
-        Genre::Titre => true,
+        Genre::Titre(_) => true,
         Genre::Image => b.image.as_ref().is_some_and(|i| i.lien.is_some()),
         Genre::Para => b.frags.iter().all(|f| f.lien.is_some() || f.texte.trim().is_empty()) && brut(std::slice::from_ref(b)).chars().count() < 150,
         _ => false,
@@ -342,8 +343,8 @@ impl Lecteur {
                 s.lien = e.value().attr("href").and_then(|h| self.lien(h));
                 self.enfants(e, &s, prof);
             }
-            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
-                s.genre = Genre::Titre;
+            n @ ("h1" | "h2" | "h3" | "h4" | "h5" | "h6") => {
+                s.genre = Genre::Titre(n.as_bytes()[1] - b'0');
                 self.bloc(e, &s, prof);
                 self.genre = st.genre;
             }
@@ -488,7 +489,7 @@ mod tests {
         assert_eq!(plat(&b[0]), "Un gros lien.");
         assert!(b[0].frags[1].gras);
         assert_eq!(b[0].frags[3].lien.as_deref(), Some("https://ex.fr/x"));
-        assert_eq!(b[1].genre, Genre::Titre);
+        assert!(matches!(b[1].genre, Genre::Titre(_)));
         assert_eq!(plat(&b[2]), "texte\nsuite");
     }
 
