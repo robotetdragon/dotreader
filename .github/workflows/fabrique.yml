@@ -111,9 +111,15 @@ jobs:
 
       # la fenêtre doit rester ouverte : 124 est la sortie de « timeout »
       - name: Ouverture sous Fedora
+        timeout-minutes: 12
         run: |
           docker run --rm -v "$RUNNER_TEMP/dotreader:/appli:ro" fedora:latest bash -c '
-            dnf -y -q install xorg-x11-server-Xvfb mesa-dri-drivers mesa-libGL mesa-libEGL libX11 libX11-xcb libXcursor libXi libXrandr libxkbcommon libxkbcommon-x11 >/dev/null 2>&1
+            # un miroir Fedora peut se figer : on abandonne au bout de 2 minutes et on réessaie
+            for i in 1 2 3 4; do
+              timeout -k 5 120 dnf -y --setopt=timeout=15 install xorg-x11-server-Xvfb mesa-dri-drivers mesa-libGL mesa-libEGL libX11 libX11-xcb libXcursor libXi libXrandr libxkbcommon libxkbcommon-x11 >/tmp/dnf 2>&1 && break
+              echo "essai $i raté"; tail -5 /tmp/dnf
+            done
+            command -v Xvfb || exit 1
             cat /etc/fedora-release
             Xvfb :9 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 3
             DISPLAY=:9 timeout 20 /appli/dotreader; s=$?
