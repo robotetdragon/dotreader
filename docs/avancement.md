@@ -36,8 +36,8 @@ icon: LiListChecks
 - [x] Ajout : synchronisation au retour sur l'appli (0.2.1)
 - [x] 7. Mise à jour en un clic : réussie en vrai sous Windows, de la 0.1.3 à la 0.1.4
 - [x] Ajout : quatre langues, français, anglais, espagnol et allemand
-- [x] Fiabilité (pas encore publiée) : une seule fenêtre à la fois, écritures retentées après un échec, fichier inaccessible jamais écrasé, état lu / non lu gardé après une restauration avec synchro, téléchargement limité à 60 s, vignettes ratées redemandées, OPML en ISO-8859-1
-- [x] Ajout (pas encore publié) : CSS des articles, menu en bas de la colonne des flux, design system commun avec DotPlayer
+- [x] Fiabilité (0.3.0) : une seule fenêtre à la fois, écritures retentées après un échec, fichier inaccessible jamais écrasé, état lu / non lu gardé après une restauration avec synchro, téléchargement limité à 60 s, vignettes ratées redemandées, OPML en ISO-8859-1
+- [x] Ajout : CSS des articles, menu en bas de la colonne des flux, design system commun avec DotPlayer (0.3.0)
 
 ## Versions publiées
 
@@ -48,6 +48,7 @@ icon: LiListChecks
 | 0.1.4 | Aucune : sert à essayer la mise à jour en un clic |
 | 0.2.0 | Quatre langues : français, anglais, espagnol et allemand |
 | 0.2.1 | Colonnes redimensionnables qui se replient, synchronisation au retour sur l'appli |
+| 0.3.0 | CSS des articles, menu en bas de la colonne des flux, icônes et textes retouchés, données plus sûres |
 
 La 0.1.2 n'a pas été publiée.
 
