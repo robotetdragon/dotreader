@@ -260,6 +260,11 @@ pub enum Densite {
 /// Bornes des largeurs des colonnes des flux et des articles, en pixels.
 pub const COLONNES: [(f32, f32); 2] = [(160.0, 480.0), (220.0, 900.0)];
 
+/// Bornes du confort de lecture : taille du texte, interligne et largeur du texte.
+pub const TAILLES: (f32, f32) = (13.0, 26.0);
+pub const INTERLIGNES: (f32, f32) = (1.2, 2.2);
+pub const LARGEURS: (f32, f32) = (360.0, 1000.0);
+
 /// Réglages propres à cette machine.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -281,6 +286,8 @@ pub struct Reglages {
     pub colonnes_repliees: [bool; 2],
     pub images: bool,
     pub vignettes: bool,
+    /// Clics des molettes, du curseur et des touches.
+    pub sons: bool,
     /// Laisser les articles lus dans les listes.
     pub montre_lus: bool,
     /// Règles CSS ajoutées à l'affichage des articles (voir `css`).
@@ -315,6 +322,7 @@ impl Default for Reglages {
             colonnes_repliees: [false, false],
             images: true,
             vignettes: true,
+            sons: true,
             montre_lus: false,
             css: String::new(),
             mots: vec![],
@@ -339,16 +347,16 @@ impl Reglages {
     }
 
     pub fn zoom(&mut self, pas: f32) {
-        self.taille = (self.taille + pas).clamp(13.0, 26.0);
+        self.taille = (self.taille + pas).clamp(TAILLES.0, TAILLES.1);
     }
 
     /// Ramène des valeurs aberrantes (fichier modifié à la main) dans les bornes.
     pub fn borne(mut self) -> Self {
         let d = Self::default();
         let ok = |v: f32, min: f32, max: f32, def: f32| if v.is_finite() { v.clamp(min, max) } else { def };
-        self.taille = ok(self.taille, 13.0, 26.0, d.taille);
-        self.interligne = ok(self.interligne, 1.2, 2.2, d.interligne);
-        self.largeur = ok(self.largeur, 360.0, 1000.0, d.largeur);
+        self.taille = ok(self.taille, TAILLES.0, TAILLES.1, d.taille);
+        self.interligne = ok(self.interligne, INTERLIGNES.0, INTERLIGNES.1, d.interligne);
+        self.largeur = ok(self.largeur, LARGEURS.0, LARGEURS.1, d.largeur);
         self.minutes = self.minutes.clamp(5, 1440);
         // une part hors de ]0, 1[ (ou une ancienne largeur en pixels) redevient automatique
         self.colonnes = self.colonnes.map(|v| if v.is_finite() && v > 0.0 && v < 1.0 { v.clamp(0.05, 0.7) } else { 0.0 });

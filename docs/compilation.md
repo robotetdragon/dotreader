@@ -30,7 +30,7 @@ Les versions de développement rejouent des gestes et prennent des captures :
 | `DOTREADER_VERSIONS` | Adresse d'un faux serveur de versions, pour essayer la [mise à jour](mise-a-jour.md) |
 | `DOTREADER_CLE` | Clé publique jetable qui va avec |
 
-Gestes : `attend`, `souris`, `clic`, `molette`, `touche`, `texte`, `taille`, `photo`, `fin`. Une photo est un fichier brut : largeur et hauteur sur 4 octets, puis les pixels RGBA.
+Gestes : `attend`, `souris`, `clic`, `presse`, `lache`, `molette`, `touche`, `texte`, `taille`, `photo`, `fin`. Une photo est un fichier brut : largeur et hauteur sur 4 octets, puis les pixels RGBA.
 
 ## Vérifier l'extraction d'une page
 

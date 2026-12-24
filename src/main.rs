@@ -20,6 +20,7 @@ mod note;
 mod opml;
 mod recherche;
 mod reseau;
+mod son;
 mod suivi;
 mod synchro;
 mod systeme;

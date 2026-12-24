@@ -19,7 +19,7 @@ use crate::texte::{self, Bloc};
 use crate::synchro::Service;
 use crate::theme::{corps, rond, self, Pal};
 use crate::langue::{self, erreur, tr, Langue};
-use crate::{css, f, lecture, systeme};
+use crate::{css, f, lecture, son, systeme};
 use chrono::{DateTime, Datelike, Local, Timelike};
 use egui::{pos2, vec2, Align2, Color32, Context, CursorIcon, Id, Key, Pos2, Rect, ResizeDirection, ScrollArea, Sense, Stroke, Ui, UiBuilder, ViewportCommand};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -32,9 +32,9 @@ use std::time::{Duration, Instant};
 /// Hauteur de la zone qui fait apparaître les touches.
 /// Délai avant de retenter une écriture qui a échoué (fichier tenu par un antivirus…).
 const REESSAI: Duration = Duration::from_secs(10);
-const ZONE_TOUCHES: f32 = 64.0;
+const ZONE_TOUCHES: f32 = 76.0;
 const DELAI_TOUCHES: f64 = 0.35;
-const HAUT_TOUCHES: f32 = 48.0;
+const HAUT_TOUCHES: f32 = 62.0;
 
 enum Msg {
     Flux(String, Result<Lu, String>),
@@ -283,6 +283,10 @@ pub struct App {
     menu: bool,
     seul: bool,
     touches_vues: f64,
+    /// La souris tient une molette : la molette de la souris la tourne au lieu de faire défiler.
+    sur_molette: bool,
+    /// Crans faits par la molette des articles, et l'heure du dernier.
+    tours: (i32, f64),
     touches: bool,
     offset: f32,
     course: f32,
@@ -315,6 +319,29 @@ pub struct App {
     ecriture: Option<Instant>,
     #[cfg(debug_assertions)]
     essai: Option<crate::essai::Essai>,
+}
+
+/// Hauteur d'une rangée de commandes du tiroir de confort.
+const RANGEE: f32 = 116.0;
+
+fn par_rang(largeur: f32) -> usize {
+    if largeur < 560.0 { 2 } else { 4 }
+}
+
+fn haut_confort(largeur: f32) -> f32 {
+    (4 / par_rang(largeur)) as f32 * RANGEE + 42.0
+}
+
+/// Position d'une valeur sur une molette qui va de `min` en `min` + `pas`.
+fn rang(v: f32, min: f32, pas: f32) -> usize {
+    ((v - min) / pas).round().max(0.0) as usize
+}
+
+/// Un nombre à deux décimales au plus, avec la virgule sauf en anglais.
+fn nombre(v: f32) -> String {
+    let s = format!("{v:.2}");
+    let s = s.strip_suffix('0').unwrap_or(&s);
+    if langue::courante() == Langue::En { s.into() } else { s.replace('.', ",") }
 }
 
 fn heure(d: DateTime<Local>) -> String {
@@ -487,7 +514,7 @@ impl App {
             tiroir: false,
             menu: false,
             seul: false,
-            touches_vues: -10.0,
+            touches_vues: -10.0, sur_molette: false, tours: (0, 0.0),
             touches: false,
             offset: 0.0,
             course: 0.0,
@@ -1635,7 +1662,7 @@ impl App {
                     ui.painter().rect_stroke(Rect::from_center_size(c, vec2(8.0, 8.0)), 1.5, Stroke::new(theme::TRAIT, p.ink));
                 }
                 _ => {
-                    dessin::trait_rond(ui, &[c - vec2(4.5, 0.0), c + vec2(4.5, 0.0)], p.ink);
+                    dessin::trait_net(ui, &[c - vec2(4.5, 0.0), c + vec2(4.5, 0.0)], p.ink);
                 }
             }
             dessin::contour_focus(ui, p, &b, 15.0);
@@ -2022,7 +2049,8 @@ impl App {
         // Les touches : fixes quand le tiroir est ouvert, sinon au survol du haut.
         let maintenant = ctx.input(|i| i.time);
         let souris = ctx.input(|i| i.pointer.hover_pos()).filter(|_| self.ajout.is_none());
-        if souris.is_some_and(|q| r.contains(q) && q.y < r.top() + ZONE_TOUCHES) {
+        // une molette qu'on fait glisser garde les touches, même si la souris sort de la zone
+        if self.sur_molette || souris.is_some_and(|q| r.contains(q) && q.y < r.top() + ZONE_TOUCHES) {
             self.touches_vues = maintenant;
             self.touches = true;
         } else if self.touches {
@@ -2035,11 +2063,16 @@ impl App {
         }
         let visible = self.tiroir || self.touches;
         let alpha = ctx.animate_bool_with_time(Id::new("touches"), visible, 0.16);
-        let haut_tiroir = if self.tiroir { HAUT_TOUCHES + 256.0 } else { 0.0 };
+        let haut_tiroir = if self.tiroir { HAUT_TOUCHES + haut_confort(r.width()) } else { 0.0 };
         let zone = Rect::from_min_max(pos2(r.left(), r.top() + haut_tiroir), r.max);
 
         // défilement animé de la barre d'espace, interrompu par la molette
-        let molette = ctx.input(|i| i.raw_scroll_delta.y);
+        let mut molette = ctx.input(|i| i.raw_scroll_delta.y);
+        let mut defile = 0.0;
+        if std::mem::take(&mut self.sur_molette) {
+            defile = std::mem::take(&mut molette);
+            ctx.input_mut(|i| i.smooth_scroll_delta.y = 0.0);
+        }
         // l'élan du geste qui a ouvert cet article ne doit pas le faire défiler
         self.pousse.avance(ctx.input(|i| i.unstable_dt));
         if !self.pousse.en_pause() {
@@ -2077,7 +2110,7 @@ impl App {
             let bord = (dispo * 0.08).clamp(24.0, 64.0);
             let l = self.feuille.largeur(self.reg.taille, self.reg.largeur, dispo - 2.0 * bord).min(dispo - 2.0 * bord);
             let x = (dispo - l) / 2.0;
-            ui.add_space(if self.tiroir { 28.0 } else { 58.0 });
+            ui.add_space(if self.tiroir { 28.0 } else { 70.0 });
             lecture::titre(ui, p, &self.reg, &self.feuille, &a.titre, x, l);
             let (z, _) = ui.allocate_exact_size(vec2(dispo, 20.0), Sense::hover());
             let par = format!("{}, {}", a.source, date_longue(a.date));
@@ -2138,10 +2171,10 @@ impl App {
             let y = r.top() - if self.tiroir { 0.0 } else { 8.0 * (1.0 - alpha) };
             let mut u = enfant(ui, r, "touches");
             u.set_opacity(if self.tiroir { 1.0 } else { alpha });
-            self.barre_touches(&mut u, p, Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), HAUT_TOUCHES)), &a, visible);
+            self.barre_touches(&mut u, p, Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), HAUT_TOUCHES)), &a, defile, visible);
             if self.tiroir {
                 let z = Rect::from_min_max(pos2(r.left(), r.top() + HAUT_TOUCHES), pos2(r.right(), zone.top()));
-                self.tiroir_confort(&mut u, p, z);
+                self.tiroir_confort(&mut u, p, z, defile);
             }
         }
         if self.course > 0.0 {
@@ -2157,109 +2190,149 @@ impl App {
         }
     }
 
-    fn barre_touches(&mut self, ui: &mut Ui, p: &Pal, r: Rect, a: &Article, actif: bool) {
-        const COTE: f32 = 36.0;
+    /// Trois groupes : l'article (molette crantée), ce qu'on en fait, et la façon de le lire (molette de taille).
+    fn barre_touches(&mut self, ui: &mut Ui, p: &Pal, r: Rect, a: &Article, defile: f32, actif: bool) {
         let ctx = ui.ctx().clone();
         let rond = egui::Rounding { nw: 13.0, ne: 13.0, sw: 0.0, se: 0.0 };
         ui.painter().rect_filled(r, rond, p.panel);
         ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, p.line));
-        let dans = Rect::from_min_size(r.min + vec2(16.0, 7.0), vec2(r.width() - 32.0, 32.0));
         let garde = self.abos.sauvegardes.contains(&a.id);
-        let ls = dessin::largeur(ui, tr("Plus tard"), theme::sans(corps::COURANT)) + 33.0;
-        let lo = (dans.width() - 6.0 * COTE - ls - 7.0 * 6.0).clamp(54.0, 180.0);
+        let mot = dessin::largeur(ui, tr("Plus tard"), theme::sans(corps::COURANT)) + 33.0;
+        // à l'étroit : touches plus fines, marque-page au lieu de « Plus tard », flèches retirées
+        let etroit = r.width() < 420.0 + mot;
+        let (cote, ecart, groupe, lm) = if etroit { (32.0, 4.0, 4.0, 44.0) } else { (36.0, 6.0, 18.0, 88.0) };
+        let lp = if etroit { cote } else { mot };
+        let lt = 48.0;
+        let fixe = lm + lp + 4.0 * cote + lt + 5.0 * ecart + 2.0 * groupe;
+        let lo = (r.width() - 24.0 - fixe).clamp(54.0, 170.0);
         let ouvrir = if lo < 125.0 { tr("Ouvrir") } else { tr("Ouvrir l’original") };
         // au centre quand la fenêtre est plus large que les touches
-        let mut x = dans.center().x - (6.0 * COTE + ls + lo + 7.0 * 6.0) / 2.0;
-        let mut place = |l: f32| {
-            let z = Rect::from_min_size(pos2(x, dans.top()), vec2(l, dans.height()));
-            x += l + 6.0;
+        let mut x = r.center().x - (fixe + lo) / 2.0;
+        let y = r.center().y - 1.0;
+        let mut place = |l: f32, apres: f32| {
+            let z = Rect::from_center_size(pos2(x + l / 2.0, y), vec2(l, 36.0));
+            x += l + apres;
             z
         };
         let ui = &*ui;
-        if dessin::touche(ui, p, place(COTE), tr("Article précédent"), tr("Article précédent (K)"), Signe::Haut, Ton::Normal, actif) {
-            self.avance(-1);
+
+        let noms = [tr("Article précédent"), tr("Article suivant")];
+        let bulles = [tr("Article précédent (K)"), tr("Article suivant (J)")];
+        let z = place(lm, groupe).expand2(vec2(0.0, 5.0));
+        let (pas, tenue) = dessin::molette_crantee(ui, p, z, 20.0, noms, bulles, self.tours.0, defile, actif);
+        self.sur_molette |= tenue;
+        if tenue {
+            son::prepare();
         }
-        if dessin::touche(ui, p, place(COTE), tr("Article suivant"), tr("Article suivant (J)"), Signe::Bas, Ton::Normal, actif) {
-            self.avance(1);
+        // un cran à la fois, et une pause entre deux : l'élan d'un pavé tactile marquerait lus trop d'articles
+        let t = ctx.input(|i| i.time);
+        if pas != 0 && t - self.tours.1 > 0.15 {
+            let avant = self.sel.clone();
+            self.avance(pas.signum() as isize);
+            if self.sel != avant {
+                self.tours = (self.tours.0 + pas.signum(), t);
+                son::joue(son::Son::Article);
+            }
         }
-        if dessin::touche(ui, p, place(lo), tr("Ouvrir l’original"), tr("Ouvrir dans le navigateur (Entrée)"), Signe::Texte(ouvrir), Ton::Accent, actif) {
+
+        if dessin::touche(ui, p, place(lo, ecart), tr("Ouvrir l’original"), tr("Ouvrir dans le navigateur (Entrée)"), Signe::Texte(ouvrir), Ton::Accent, actif) {
             self.navigateur(&ctx, a.lien.clone());
         }
-        if dessin::touche(ui, p, place(ls), tr("Lire plus tard"), tr("Lire plus tard, ou retirer (S)"), Signe::Voyant(tr("Plus tard"), garde), Ton::Normal, actif) {
+        let signe = if etroit { Signe::Garde(garde) } else { Signe::Voyant(tr("Plus tard"), garde) };
+        if dessin::touche(ui, p, place(lp, ecart), tr("Lire plus tard"), tr("Lire plus tard, ou retirer (S)"), signe, Ton::Normal, actif) {
             self.sauvegarde(&ctx);
         }
         let non_lu = !self.abos.lus.contains_key(&a.id);
         let bulle = if non_lu { tr("Marquer comme lu (U)") } else { tr("Remettre en non lu (U)") };
-        if dessin::touche(ui, p, place(COTE), tr("Non lu"), bulle, Signe::Point(non_lu), Ton::Normal, actif) {
+        if dessin::touche(ui, p, place(cote, ecart), tr("Non lu"), bulle, Signe::Point(non_lu), Ton::Normal, actif) {
             self.bascule_lu(&ctx);
         }
-        if dessin::touche(ui, p, place(COTE), tr("Exporter"), tr("Exporter en Markdown (E)"), Signe::Exporte, Ton::Normal, actif) {
+        if dessin::touche(ui, p, place(cote, groupe), tr("Exporter"), tr("Exporter en Markdown (E)"), Signe::Exporte, Ton::Normal, actif) {
             self.a_exporter = Some(a.id.clone());
         }
+
+        let c = place(lt, ecart).center() - vec2(0.0, 3.0);
+        let (min, max) = modele::TAILLES;
+        let taille = dessin::Reglage {
+            nom: tr("Taille du texte"),
+            valeur: &self.reg.taille.to_string(),
+            police: theme::mono(corps::ETIQUETTE),
+            bulle: tr("Taille du texte (+ et −). Double clic : taille d’origine"),
+            rang: rang(self.reg.taille, min, 1.0),
+            rangs: rang(max, min, 1.0) + 1,
+            origine: rang(Reglages::default().taille, min, 1.0),
+        };
+        let (neuf, tenue) = dessin::molette(ui, p, c, 15.0, &taille, defile, actif);
+        self.sur_molette |= tenue;
+        if let Some(n) = neuf {
+            self.reg.taille = min + n as f32;
+            self.sale_reg = true;
+        }
         let ton = if self.tiroir { Ton::Enfonce } else { Ton::Normal };
-        if dessin::touche(ui, p, place(COTE), tr("Confort de lecture"), tr("Confort de lecture (A)"), Signe::Texte("Aa"), ton, actif) {
+        if dessin::touche(ui, p, place(cote, ecart), tr("Confort de lecture"), tr("Confort de lecture (A)"), Signe::Texte("Aa"), ton, actif) {
             self.tiroir = !self.tiroir;
         }
         let ton = if self.seul { Ton::Enfonce } else { Ton::Normal };
-        if dessin::touche(ui, p, place(COTE), tr("Lecture seule"), tr("Lecture seule (F)"), Signe::Cadre, ton, actif) {
+        if dessin::touche(ui, p, place(cote, ecart), tr("Lecture seule"), tr("Lecture seule (F)"), Signe::Cadre, ton, actif) {
             self.seul = !self.seul;
         }
     }
 
-    fn tiroir_confort(&mut self, ui: &mut Ui, p: &Pal, r: Rect) {
+    /// Une rangée de commandes : des molettes, et un curseur pour la largeur du texte. La taille du texte est dans la barre, juste au-dessus.
+    fn tiroir_confort(&mut self, ui: &mut Ui, p: &Pal, r: Rect, defile: f32) {
         ui.painter().rect_filled(r, 0.0, if self.seul { p.key } else { p.body });
         ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, p.line));
         let avant = self.reg.clone();
-        let mut y = r.top() + 14.0;
-        let mut rangee = |ui: &mut Ui, nom: &str, f: &mut dyn FnMut(&mut Ui)| {
-            ui.painter().text(pos2(r.left() + 18.0, y + 17.0), Align2::LEFT_CENTER, nom, theme::sans(corps::TEXTE), p.ink);
-            let z = Rect::from_min_max(pos2(r.left() + 150.0, y), pos2(r.right() - 10.0, y + 34.0));
-            let mut u = ui.new_child(UiBuilder::new().id_salt(nom).max_rect(z).layout(egui::Layout::left_to_right(egui::Align::Center)));
-            f(&mut u);
-            y += 40.0;
+        let d = Reglages::default();
+        let ui = &*ui;
+        let par_rang = par_rang(r.width());
+        let large = r.width().min(640.0);
+        const CURSEUR: usize = 2;
+        let mut tenues = false;
+        let mut commande = |i: usize, nom: &str, valeur: &str, police: egui::FontId, bulle: &str, (rang, rangs, origine): (usize, usize, usize)| {
+            // la colonne du curseur est plus large : il lui faut de la course
+            let bords: &[f32] = if par_rang == 4 { &[0.0, 0.19, 0.39, 0.77, 1.0] } else { &[0.0, 0.5, 1.0] };
+            let (g, d) = (bords[i % par_rang] * large, bords[i % par_rang + 1] * large);
+            let col = d - g;
+            let c = pos2(r.center().x - large / 2.0 + (g + d) / 2.0, r.top() + (i / par_rang) as f32 * RANGEE + 69.0);
+            let g = dessin::texte(ui, &nom.to_uppercase(), theme::mono(corps::ETIQUETTE), p.dim, col - 8.0, 1);
+            ui.painter().galley(pos2(c.x - g.size().x / 2.0, r.top() + (i / par_rang) as f32 * RANGEE + 14.0), g, p.dim);
+            let reglage = dessin::Reglage { nom, valeur, police, bulle, rang, rangs, origine };
+            let (neuf, tenue) = if i == CURSEUR {
+                dessin::curseur(ui, p, c, col - 32.0, &reglage, defile)
+            } else {
+                dessin::molette(ui, p, c, 21.0, &reglage, defile, true)
+            };
+            tenues |= tenue;
+            neuf
         };
-        let reg = &mut self.reg;
-        rangee(ui, tr("Police"), &mut |ui| {
-            for (v, n) in [(Police::Technique, tr("Technique")), (Police::Livre, tr("Livre")), (Police::Lisible, tr("Lisible"))] {
-                if dessin::pilule(ui, p, n, theme::lecture(v, false, 15.0), reg.police == v).clicked() {
-                    reg.police = v;
-                }
-            }
-        });
-        rangee(ui, tr("Taille du texte"), &mut |ui| {
-            if dessin::pilule(ui, p, "−", theme::sans(corps::TEXTE), false).on_hover_text(tr("Réduire (−)")).clicked() {
-                reg.zoom(-1.0);
-            }
-            let (z, _) = ui.allocate_exact_size(vec2(54.0, 34.0), Sense::hover());
-            ui.painter().text(z.center(), Align2::CENTER_CENTER, format!("{} px", reg.taille), theme::mono(corps::COURANT), p.ink);
-            ui.add_space(6.0);
-            if dessin::pilule(ui, p, "+", theme::sans(corps::TEXTE), false).on_hover_text(tr("Agrandir (+)")).clicked() {
-                reg.zoom(1.0);
-            }
-        });
-        rangee(ui, tr("Interligne"), &mut |ui| {
-            for (v, n) in [(1.4, tr("Serré")), (1.6, tr("Normal")), (1.85, tr("Aéré"))] {
-                if dessin::pilule(ui, p, n, theme::sans(corps::TEXTE), (reg.interligne - v).abs() < 0.01).clicked() {
-                    reg.interligne = v;
-                }
-            }
-        });
-        rangee(ui, tr("Largeur du texte"), &mut |ui| {
-            for (v, n) in [(460.0, tr("Étroite")), (560.0, tr("Normale")), (760.0, tr("Large"))] {
-                if dessin::pilule(ui, p, n, theme::sans(corps::TEXTE), reg.largeur == v).clicked() {
-                    reg.largeur = v;
-                }
-            }
-        });
-        rangee(ui, tr("Densité des listes"), &mut |ui| {
-            for (v, n) in [(Densite::Compacte, tr("Compacte")), (Densite::Normale, tr("Normale")), (Densite::Aeree, tr("Aérée"))] {
-                if dessin::pilule(ui, p, n, theme::sans(corps::TEXTE), reg.densite == v).clicked() {
-                    reg.densite = v;
-                }
-            }
-        });
+        let choix = tr("Un clic passe au choix suivant");
+        let valeur = tr("Glisser ou tourner la molette. Double clic : réglage d’origine");
+
+        let polices = [(Police::Technique, tr("Technique")), (Police::Livre, tr("Livre")), (Police::Lisible, tr("Lisible"))];
+        let i = polices.iter().position(|v| v.0 == self.reg.police).unwrap_or(0);
+        if let Some(n) = commande(0, tr("Police"), polices[i].1, theme::lecture(polices[i].0, false, corps::COURANT), choix, (i, 3, 0)) {
+            self.reg.police = polices[n].0;
+        }
+        let ((min, max), pas) = (modele::INTERLIGNES, 0.05);
+        let v = (rang(self.reg.interligne, min, pas), rang(max, min, pas) + 1, rang(d.interligne, min, pas));
+        if let Some(n) = commande(1, tr("Interligne"), &nombre(self.reg.interligne), theme::mono(corps::NOTE), valeur, v) {
+            self.reg.interligne = ((min + n as f32 * pas) * 100.0).round() / 100.0;
+        }
+        let ((min, max), pas) = (modele::LARGEURS, 20.0);
+        let v = (rang(self.reg.largeur, min, pas), rang(max, min, pas) + 1, rang(d.largeur, min, pas));
+        if let Some(n) = commande(CURSEUR, tr("Largeur du texte"), &format!("{} px", self.reg.largeur), theme::mono(corps::NOTE), valeur, v) {
+            self.reg.largeur = min + n as f32 * pas;
+        }
+        let densites = [(Densite::Compacte, tr("Compacte")), (Densite::Normale, tr("Normale")), (Densite::Aeree, tr("Aérée"))];
+        let i = densites.iter().position(|v| v.0 == self.reg.densite).unwrap_or(1);
+        if let Some(n) = commande(3, tr("Densité des listes"), densites[i].1, theme::sans(corps::COURANT), choix, (i, 3, 1)) {
+            self.reg.densite = densites[n].0;
+        }
+        self.sur_molette |= tenues;
+
         let t = tr("Rétablir les réglages d’origine");
-        let z = Rect::from_min_size(pos2(r.left() + 150.0, y), vec2(dessin::largeur(ui, t, theme::sans(corps::COURANT)), 24.0));
+        let z = Rect::from_center_size(pos2(r.center().x, r.bottom() - 21.0), vec2(dessin::largeur(ui, t, theme::sans(corps::COURANT)), 24.0));
         let rep = dessin::bouton(ui, z, Id::new("retablir"), t);
         let c = if rep.hovered() { p.ink } else { p.dim };
         let m = ui.painter().text(z.left_center(), Align2::LEFT_CENTER, t, theme::sans(corps::COURANT), c);
@@ -2622,6 +2695,15 @@ impl App {
                     }
                 }
             });
+            if son::possible() {
+                rangee(ui, tr("Sons des commandes"), &mut |ui| {
+                    for (v, n) in [(true, tr("Activés")), (false, tr("Coupés"))] {
+                        if dessin::pilule(ui, p, n, theme::sans(corps::TEXTE), reg.sons == v).clicked() {
+                            reg.sons = v;
+                        }
+                    }
+                });
+            }
             rangee(ui, tr("Articles lus"), &mut |ui| {
                 for (v, n) in [(false, tr("Masqués")), (true, tr("Affichés"))] {
                     if dessin::pilule(ui, p, n, theme::sans(corps::TEXTE), reg.montre_lus == v).clicked() {
@@ -2983,6 +3065,7 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        son::active(self.reg.sons);
         self.recoit(ctx);
         self.trie_masques();
         self.images.recoit(ctx);
@@ -3142,6 +3225,23 @@ mod tests {
         proche(largeurs(1280.0, 1240.0, true, [0.0; 2], [true, true]), [0.0, 0.0]);
         // sans liste, la deuxième colonne n'existe pas
         proche(largeurs(1280.0, 1240.0, false, [0.0, 0.5], [false; 2]), [217.6, 0.0]);
+    }
+
+    /// Chaque valeur proposée retrouve sa position, sinon la molette resterait bloquée entre deux.
+    #[test]
+    fn positions_des_molettes() {
+        for ((min, max), pas) in [(modele::TAILLES, 1.0), (modele::INTERLIGNES, 0.05), (modele::LARGEURS, 20.0)] {
+            for n in 0..=rang(max, min, pas) {
+                let v = ((min + n as f32 * pas) * 100.0).round() / 100.0;
+                assert_eq!(rang(v, min, pas), n);
+                assert!(v >= min && v <= max, "{v}");
+            }
+        }
+        // les anciens choix restent sur une position
+        for v in [1.4, 1.6, 1.85] {
+            let n = rang(v, 1.2, 0.05);
+            assert!((1.2 + n as f32 * 0.05 - v).abs() < 0.001);
+        }
     }
 
     #[test]

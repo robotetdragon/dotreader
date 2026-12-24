@@ -8,7 +8,7 @@ sources: [src/app.rs, src/theme.rs, src/dessin.rs]
 
 # Interface
 
-Validée sur la [maquette interactive](maquette.html), puis écrite en Rust à l'étape 1.
+Validée sur la [maquette interactive](maquettes/maquette.html), puis écrite en Rust à l'étape 1.
 
 ## Disposition
 
@@ -25,7 +25,10 @@ Un flux se supprime seulement dans « Gérer les flux », pour éviter un clic m
 
 ## Lecture épurée
 
-- Les touches apparaissent quand la souris entre dans les 64 premiers pixels du panneau. Elles disparaissent 350 ms après le départ de la souris. Un petit trait gris rappelle leur présence.
+- Les touches apparaissent quand la souris entre dans les 76 premiers pixels du panneau. Elles disparaissent 350 ms après le départ de la souris. Un petit trait gris rappelle leur présence.
+- **Molette crantée**, à gauche : un cran vers la droite ouvre l'article suivant, un cran vers la gauche le précédent. On la tourne avec la molette de la souris, en glissant, ou d'un clic sur sa moitié droite ou gauche. Un seul article par cran et une pause de 150 ms entre deux, pour que l'élan d'un pavé tactile ne marque pas lus trop d'articles.
+- **Molette de taille**, à droite : la taille du texte, écrite dessous.
+- Quand le panneau est étroit, les touches rétrécissent et « Plus tard » devient un marque-page.
 - Elles se posent dans la marge du haut : le texte ne bouge pas.
 - **Lecture seule** (F) masque les flux et la liste.
 - Un fin trait d'accent en haut du panneau montre la progression dans l'article.
@@ -34,17 +37,28 @@ Un flux se supprime seulement dans « Gérer les flux », pour éviter un clic m
 
 ## Confort de lecture
 
-La touche **Aa** ouvre un tiroir au-dessus de l'article. Chaque réglage s'applique tout de suite et reste mémorisé.
+La touche **Aa** ouvre un tiroir au-dessus de l'article : trois commandes rotatives et un curseur, sur une rangée, ou deux si le panneau est étroit. La taille du texte se règle juste au-dessus, dans la barre. Chaque réglage s'applique tout de suite et reste mémorisé.
 
-| Réglage | Choix | Par défaut |
-|---|---|---|
-| Police de l'article | Technique, Livre (à empattements), Lisible (lettres bien distinctes) | Technique |
-| Taille du texte | 13 à 26 px | 17 px |
-| Interligne | Serré 1,4 ; Normal 1,6 ; Aéré 1,85 | Normal |
-| Largeur du texte | Étroite 460 px ; Normale 560 px ; Large 760 px | Normale |
-| Densité des listes | Compacte (titre sur une ligne), Normale, Aérée | Normale |
+| Réglage | Commande | Choix | Par défaut |
+|---|---|---|---|
+| Taille du texte | molette, dans la barre | 13 à 26 px | 17 px |
+| Police de l'article | sélecteur | Technique, Livre (à empattements), Lisible (lettres bien distinctes) | Technique |
+| Interligne | molette | 1,2 à 2,2, par 0,05 | 1,6 |
+| Largeur du texte | curseur | 360 à 1000 px, par 20 | 560 px |
+| Densité des listes | sélecteur | Compacte (titre sur une ligne), Normale, Aérée | Normale |
+
+Une commande se tourne avec la molette de la souris, en glissant vers le haut ou la droite, ou avec les flèches du clavier quand elle a le focus. Le curseur se glisse, ou se place d'un clic sur sa course. Un double clic rend sa valeur d'origine à une molette ou au curseur ; un clic fait avancer un sélecteur. Le point d'accent de la couronne marque la position.
 
 La densité règle les flux et les articles. Un lien rétablit les réglages d'origine.
+
+## Sons
+
+Chaque cran d'une molette ou du curseur fait un petit clic, un peu plus aigu vers le haut. La molette crantée, les sélecteurs et les touches ont chacun le leur ; une touche en a deux, à l'appui et au relâché. Une commande en butée reste muette. « Sons des commandes », dans les réglages, les coupe.
+
+- `src/son.rs` les fabrique par calcul : un bruit d'une demi-milliseconde, puis trois résonances vite éteintes. Aucun fichier audio.
+- La sortie audio s'ouvre quand la souris arrive sur une commande et se ferme après 4 secondes sans usage : ouverte, elle empêcherait la mise en veille.
+- Windows seulement. Sous Linux, `cpal` demande `libasound`, et l'appli ne s'ouvrirait plus sur un système qui ne l'a pas.
+- Pour les écouter : `$env:DOTREADER_WAV="clics.wav"; cargo test ecrit_wav -- --ignored`. Pendant un essai (`DOTREADER_ESSAI`), ils sont notés dans la console au lieu d'être joués.
 
 ## CSS des articles
 
@@ -65,13 +79,13 @@ Il n'y a pas de moteur web : `src/css.rs` lit les règles et `src/lecture.rs` le
 
 ## Design system
 
-DotPlayer et DotReader partagent les mêmes gris, mesures et icônes ; chacun garde son accent. Les valeurs sont dans `src/theme.rs` : `corps` (tailles de texte), `rond` (arrondis) et `TRAIT` (épaisseur des icônes). La planche commune est dans le dépôt de DotPlayer (`docs/apercu-visuel.html`).
+DotPlayer et DotReader partagent les mêmes gris, mesures et icônes ; chacun garde son accent. Les valeurs sont dans `src/theme.rs` : `corps` (tailles de texte), `rond` (arrondis) et `TRAIT` (épaisseur des icônes). Leur référence est Dot, le design system, dans le dossier voisin `../design-system` (sa page : `apercu-visuel.html`).
 
 | Jeton | Valeurs |
 |---|---|
 | `corps` | NOTE 12, COURANT 14, TEXTE 15, SECTION 20, PAGE 28 |
-| `rond` | PETIT 6, MOYEN 8, PANNEAU 16 |
-| `TRAIT` | 1,5 px, bouts ronds |
+| `rond` | CASE 5, PETIT 6, MOYEN 9, PANNEAU 14 |
+| `TRAIT` | 1,6 px, bouts droits |
 
 - L'accent vif colore les touches et les repères. Pour écrire sur le boîtier, prendre `accent_texte`.
 - Tout texte garde un contraste d'au moins 4,5 avec le boîtier.

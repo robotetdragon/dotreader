@@ -3,8 +3,10 @@
 use crate::modele::{Police, Theme};
 use egui::{Color32, FontData, FontDefinitions, FontFamily, FontId};
 
-/// Corps de texte communs à DotPlayer et DotReader (voir docs/apercu-visuel.html).
+/// Corps de texte communs à DotPlayer et DotReader (voir Dot, dans docs/interface.md).
 pub mod corps {
+    /// Étiquettes des molettes, en capitales mono.
+    pub const ETIQUETTE: f32 = 11.0;
     /// Texte secondaire et compteurs.
     pub const NOTE: f32 = 12.0;
     /// Texte courant des listes et des explications.
@@ -17,16 +19,18 @@ pub mod corps {
 
 /// Arrondis communs. Une pilule prend la moitié de sa hauteur.
 pub mod rond {
-    /// Vignettes, cases, entrées de menu.
+    /// Case à cocher.
+    pub const CASE: f32 = 5.0;
+    /// Vignettes, entrées de menu.
     pub const PETIT: f32 = 6.0;
     /// Lignes de liste, champs, petites touches.
-    pub const MOYEN: f32 = 8.0;
+    pub const MOYEN: f32 = 9.0;
     /// Écran, panneaux et fenêtres.
-    pub const PANNEAU: f32 = 16.0;
+    pub const PANNEAU: f32 = 14.0;
 }
 
 /// Épaisseur des icônes en traits.
-pub const TRAIT: f32 = 1.5;
+pub const TRAIT: f32 = 1.6;
 
 #[derive(Clone, Copy)]
 pub struct Pal {
@@ -44,6 +48,10 @@ pub struct Pal {
     /// Accent assez contrasté pour écrire avec.
     pub accent_texte: Color32,
     pub sur_accent: Color32,
+    /// Pièces sombres (molette crantée, sélecteur), leur creux et le repère posé dessus.
+    pub noir: Color32,
+    pub trou: Color32,
+    pub repere: Color32,
 }
 
 const fn hex(c: u32) -> Color32 {
@@ -64,6 +72,9 @@ const SOMBRE: Pal = Pal {
     accent: hex(0xFF6B52),
     accent_texte: hex(0xFF6B52),
     sur_accent: hex(0x111111),
+    noir: hex(0x2E2E2C),
+    trou: hex(0x6A6A68),
+    repere: hex(0xF4F4F4),
 };
 
 const CLAIR: Pal = Pal {
@@ -80,6 +91,9 @@ const CLAIR: Pal = Pal {
     accent: hex(0xFF4F00),
     accent_texte: hex(0xB53800),
     sur_accent: hex(0x111111),
+    noir: hex(0x242422),
+    trou: hex(0x3A3A38),
+    repere: hex(0xFAFAF8),
 };
 
 pub fn palette(t: Theme) -> Pal {
