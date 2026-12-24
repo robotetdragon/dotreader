@@ -32,7 +32,7 @@ cargo install rsign2 --locked
 ```
 
 ```powershell
-rsign generate -E --unencrypted -p D:\Nextcloud\play\dotreader\dotreader.pub -s $HOME\dotreader.key
+rsign generate -E --unencrypted -p D:\Nextcloud\Dot\dotreader\dotreader.pub -s $HOME\dotreader.key
 ```
 
 `dotreader.pub` est publique et va dans le dépôt. `dotreader.key` est secrète : elle n'a pas de mot de passe, ne la partage avec personne.

@@ -8,7 +8,7 @@ icon: LiClipboardList
 # Cahier des charges
 
 > [!NOTE]
-> Copie du document de départ (`lecteur-rss-cahier-des-charges.md`). Les choix faits depuis sont dans les [décisions](decisions.md).
+> Copie du document de départ ([l’original](archives/lecteur-rss-cahier-des-charges.md)). Les choix faits depuis sont dans les [décisions](decisions.md).
 
 Petit lecteur RSS de bureau, en Rust, utilisé au quotidien sur plusieurs machines et publié sur GitHub.
 

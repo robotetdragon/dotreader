@@ -11,7 +11,7 @@ DotReader est un lecteur RSS de bureau en Rust, synchronisé entre machines par 
 
 ## Comprendre
 
-- [Cahier des charges](cahier-des-charges.md) : à lire en premier. Les fonctions attendues et l'ordre de développement.
+- [Cahier des charges](cahier-des-charges.md) : à lire en premier. Les fonctions attendues et l'ordre de développement. Le [document de départ](archives/lecteur-rss-cahier-des-charges.md) est gardé tel quel.
 - [Décisions](decisions.md) : ce qui a été tranché, et ce qui reste à trancher.
 - [Interface](interface.md) : disposition, couleurs, raccourcis. Pour toucher à l'apparence.
 - [Architecture](architecture.md) : les modules, le trajet d'un article, les fichiers de données.
@@ -22,8 +22,8 @@ DotReader est un lecteur RSS de bureau en Rust, synchronisé entre machines par 
 - [Clé Google Drive](google-drive.md) : à suivre une fois, avant de relier Google Drive.
 - [Mise à jour en un clic](mise-a-jour.md) : comment une nouvelle version est vérifiée et installée.
 - [Copies de sécurité](copies-de-securite.md) : ce qui est copié, quand, et comment restaurer.
-- [Maquette interactive](maquette.html) : l'interface cliquable, dans un navigateur ou dans Obsidian avec HTML Reader.
-- [Trois pistes d'icône](icones.html) : celles proposées, la troisième a été retenue.
+- [Maquette interactive](maquettes/maquette.html) : l'interface cliquable, dans un navigateur ou dans Obsidian avec HTML Reader.
+- [Trois pistes d'icône](maquettes/icones.html) : celles proposées, la troisième a été retenue.
 
 ## Suivre
 

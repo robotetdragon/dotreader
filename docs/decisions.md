@@ -39,7 +39,7 @@ icon: LiScale
 | Connexion à Nextcloud | Par le navigateur : le mot de passe principal ne passe pas par l'appli |
 | FTP | `suppaftp`, chiffré par défaut ; sans chiffrement seulement si on le coche |
 | Recherche de flux | Plusieurs flux sur un site : l'utilisateur choisit |
-| Icône | Un point non lu et deux lignes, sur une touche claire ; choisie parmi [trois pistes](icones.html) |
+| Icône | Un point non lu et deux lignes, sur une touche claire ; choisie parmi [trois pistes](maquettes/icones.html) |
 | Fabrication | GitHub Actions, avec la même chaîne Rust que sur la machine de développement ; actions épinglées par leur empreinte |
 | Linux | Une archive et un script d'installation dans le dossier personnel : la mise à jour en un clic y marche sans mot de passe, ce qu'un paquet RPM ne permettrait pas |
 | Mots masqués | Cherchés dans le titre seulement, en mots entiers, au pluriel près ; propres à chaque machine |
