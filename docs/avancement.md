@@ -38,6 +38,7 @@ icon: LiListChecks
 - [x] Ajout : quatre langues, français, anglais, espagnol et allemand
 - [x] Fiabilité (0.3.0) : une seule fenêtre à la fois, écritures retentées après un échec, fichier inaccessible jamais écrasé, état lu / non lu gardé après une restauration avec synchro, téléchargement limité à 60 s, vignettes ratées redemandées, OPML en ISO-8859-1
 - [x] Ajout : CSS des articles, menu en bas de la colonne des flux, design system commun avec DotPlayer (0.3.0)
+- [x] Ajout : barre de lecture en molettes, curseur de largeur du texte, clics des commandes sous Windows (0.4.0)
 
 ## Versions publiées
 
@@ -49,6 +50,7 @@ icon: LiListChecks
 | 0.2.0 | Quatre langues : français, anglais, espagnol et allemand |
 | 0.2.1 | Colonnes redimensionnables qui se replient, synchronisation au retour sur l'appli |
 | 0.3.0 | CSS des articles, menu en bas de la colonne des flux, icônes et textes retouchés, données plus sûres |
+| 0.4.0 | Molettes et sélecteurs dans la barre de lecture, curseur de largeur du texte, petits clics sous Windows |
 
 La 0.1.2 n'a pas été publiée.
 
