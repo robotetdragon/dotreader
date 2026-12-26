@@ -1,7 +1,7 @@
 ---
 title: Cahier des charges
 date: 2026-12-20
-tags: [dotreader, specification]
+tags: [oto-reader, specification]
 icon: LiClipboardList
 ---
 

@@ -36,12 +36,12 @@ fn main() -> eframe::Result<()> {
     let reg = coffre.reglages();
     langue::choisit(reg.langue);
     if !coffre.reserve() {
-        rfd::MessageDialog::new().set_title("DotReader").set_description(langue::tr("DotReader est déjà ouvert.")).show();
+        rfd::MessageDialog::new().set_title("Oto Reader").set_description(langue::tr("Oto Reader est déjà ouvert.")).show();
         return Ok(());
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("DotReader")
+            .with_title("Oto Reader")
             .with_app_id("dotreader")
             .with_icon(systeme::icone())
             .with_inner_size(reg.fenetre)
@@ -51,5 +51,5 @@ fn main() -> eframe::Result<()> {
         centered: true,
         ..Default::default()
     };
-    eframe::run_native("DotReader", options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, coffre, reg)))))
+    eframe::run_native("Oto Reader", options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, coffre, reg)))))
 }

@@ -1,7 +1,7 @@
 ---
 title: Gestion des flux
 date: 2026-12-20
-tags: [dotreader, flux]
+tags: [oto-reader, flux]
 icon: LiListChecks
 sources: [src/suivi.rs, src/recherche.rs, src/app/trouves.rs, src/opml.rs, src/app.rs]
 ---
@@ -12,7 +12,7 @@ sources: [src/suivi.rs, src/recherche.rs, src/app/trouves.rs, src/opml.rs, src/a
 
 ## Ajouter sans connaître l'adresse du flux
 
-« Ajouter un flux » accepte l'adresse d'un site ou de n'importe laquelle de ses pages. DotReader cherche alors :
+« Ajouter un flux » accepte l'adresse d'un site ou de n'importe laquelle de ses pages. Oto Reader cherche alors :
 
 1. les flux annoncés par la page et par l'accueil ;
 2. les liens qui parlent de flux ou de RSS, et les pages « Nos flux RSS » ;

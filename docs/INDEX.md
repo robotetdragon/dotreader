@@ -1,13 +1,13 @@
 ---
-title: Documentation DotReader
+title: Documentation Oto Reader
 date: 2026-12-20
-tags: [dotreader, index]
+tags: [oto-reader, index]
 icon: LiBookOpen
 ---
 
-# Documentation DotReader
+# Documentation Oto Reader
 
-DotReader est un lecteur RSS de bureau en Rust, synchronisé entre machines par un simple fichier sur Nextcloud, un serveur FTP ou Google Drive. Il est publié pour Windows et Linux. Les sept étapes du cahier des charges sont faites ; l'[avancement](avancement.md) dit ce qu'il reste à vérifier en vrai.
+Oto Reader est un lecteur RSS de bureau en Rust, synchronisé entre machines par un simple fichier sur Nextcloud, un serveur FTP ou Google Drive. Il est publié pour Windows et Linux. Les sept étapes du cahier des charges sont faites ; l'[avancement](avancement.md) dit ce qu'il reste à vérifier en vrai.
 
 ## Comprendre
 

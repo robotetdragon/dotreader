@@ -1,7 +1,7 @@
 ---
 title: Tableau de bord
-date: 2026-12-20
-tags: [dotreader, index, dataview]
+date: 2026-12-26
+tags: [oto-reader, index, dataview]
 icon: LiLayoutDashboard
 ---
 
@@ -13,7 +13,7 @@ Vues générées par **Dataview** à partir des propriétés des notes (`tags`, 
 
 ```dataview
 TABLE WITHOUT ID file.link AS "Note", sources AS "Code couvert", date AS "Mise à jour"
-FROM "docs"
+FROM #oto-reader
 WHERE file.name != "INDEX" AND file.name != "tableau-de-bord"
 SORT file.name ASC
 ```
@@ -22,7 +22,7 @@ SORT file.name ASC
 
 ```dataview
 TABLE WITHOUT ID key AS "Fichier", rows.file.link AS "Documenté dans"
-FROM "docs"
+FROM #oto-reader
 FLATTEN sources AS source
 GROUP BY source
 SORT key ASC
@@ -32,9 +32,9 @@ SORT key ASC
 
 ```dataview
 LIST rows.file.link
-FROM "docs"
+FROM #oto-reader
 FLATTEN file.etags AS tag
-WHERE tag != "#dotreader"
+WHERE tag != "#oto-reader"
 GROUP BY tag
 SORT key ASC
 ```
@@ -43,9 +43,9 @@ SORT key ASC
 
 ```dataview
 TABLE WITHOUT ID file.link AS "Note", file.mtime AS "Modifiée"
-FROM "docs"
+FROM #oto-reader
 SORT file.mtime DESC
 LIMIT 5
 ```
 
-Related: [Documentation DotReader](INDEX.md), [Avancement](avancement.md)
+Related: [Documentation Oto Reader](INDEX.md), [Avancement](avancement.md)

@@ -1,4 +1,4 @@
-//! Google Drive : connexion par le navigateur, et un seul fichier, le seul que DotReader peut voir.
+//! Google Drive : connexion par le navigateur, et un seul fichier, le seul qu'Oto Reader peut voir.
 
 use super::{envoie, json, Compte, Depot, FICHIER, TAILLE_MAX};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-/// Accès aux seuls fichiers créés par DotReader.
+/// Accès aux seuls fichiers créés par Oto Reader.
 const PORTEE: &str = "https://www.googleapis.com/auth/drive.file";
 
 /// L'identité de l'application chez Google. Pour une appli de bureau, Google ne la considère pas comme secrète.
@@ -80,7 +80,7 @@ fn jetons(c: &Client, cle: &Cle, champs: &[(&str, &str)]) -> Result<Jetons, Stri
     })
 }
 
-/// Fait autoriser DotReader dans le navigateur. Rend le compte et le jeton à garder.
+/// Fait autoriser Oto Reader dans le navigateur. Rend le compte et le jeton à garder.
 pub fn connecte(c: &Client, cle: &Cle, ouvre: impl Fn(&str) -> bool, arret: &AtomicBool) -> Result<(Compte, String), String> {
     let prepare = |_| "Connexion impossible à préparer.".to_string();
     let ecoute = TcpListener::bind("127.0.0.1:0").map_err(prepare)?;
@@ -128,11 +128,11 @@ fn attend(ecoute: &TcpListener, etat: &str, arret: &AtomicBool) -> Result<String
         let n = s.read(&mut demande).unwrap_or(0);
         let r = reponse(&String::from_utf8_lossy(&demande[..n]), etat);
         let (code, texte) = match &r {
-            Some(Ok(_)) => ("200 OK", crate::langue::tr("DotReader a reçu l’accord. Tu peux fermer cette page.")),
-            Some(Err(_)) => ("200 OK", crate::langue::tr("DotReader n’a pas reçu l’accord. Tu peux fermer cette page.")),
+            Some(Ok(_)) => ("200 OK", crate::langue::tr("Oto Reader a reçu l’accord. Tu peux fermer cette page.")),
+            Some(Err(_)) => ("200 OK", crate::langue::tr("Oto Reader n’a pas reçu l’accord. Tu peux fermer cette page.")),
             None => ("404 Not Found", ""),
         };
-        let page = format!("<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><title>DotReader</title><body style=\"font:20px sans-serif;background:#000;color:#fff;display:grid;place-items:center;height:90vh\"><p>{texte}", crate::langue::courante().code());
+        let page = format!("<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><title>Oto Reader</title><body style=\"font:20px sans-serif;background:#000;color:#fff;display:grid;place-items:center;height:90vh\"><p>{texte}", crate::langue::courante().code());
         let _ = write!(s, "HTTP/1.1 {code}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len());
         if let Some(r) = r {
             return r;

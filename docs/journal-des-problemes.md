@@ -1,7 +1,7 @@
 ---
 title: Journal des problèmes
 date: 2026-12-20
-tags: [dotreader, journal]
+tags: [oto-reader, journal]
 icon: LiBug
 sources: [src/complet.rs, src/lecture.rs, src/theme.rs, src/texte.rs, src/maj.rs, .github/workflows/fabrique.yml]
 ---

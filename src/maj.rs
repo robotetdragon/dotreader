@@ -1,7 +1,7 @@
 //! Mise à jour en un clic : chercher la dernière version publiée, vérifier sa signature, remplacer l'appli.
 //!
 //! Le programme ouvert ne peut pas se remplacer lui-même. Il lance une copie de lui, qui attend sa fermeture,
-//! revérifie le fichier, l'installe, puis rouvre DotReader.
+//! revérifie le fichier, l'installe, puis rouvre Oto Reader.
 
 use minisign_verify::{PublicKey, Signature};
 use reqwest::blocking::Client;
@@ -121,7 +121,7 @@ fn dossier() -> PathBuf {
 
 /// Retire ce qu'une mise à jour précédente a laissé.
 pub fn menage() {
-    // la copie vient peut-être de rouvrir DotReader et finit de se fermer
+    // la copie vient peut-être de rouvrir Oto Reader et finit de se fermer
     for _ in 0..5 {
         if !dossier().exists() || std::fs::remove_dir_all(dossier()).is_ok() {
             return;

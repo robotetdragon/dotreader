@@ -1,7 +1,7 @@
 ---
 title: Export en Markdown
 date: 2026-12-20
-tags: [dotreader, export, obsidian]
+tags: [oto-reader, export, obsidian]
 icon: LiFileDown
 sources: [src/note.rs, src/app.rs]
 ---

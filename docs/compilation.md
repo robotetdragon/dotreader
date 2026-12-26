@@ -1,14 +1,14 @@
 ---
 title: Compilation et essais
 date: 2026-12-20
-tags: [dotreader, compilation, tests]
+tags: [oto-reader, compilation, tests]
 icon: LiHammer
 sources: [Cargo.toml, src/essai.rs]
 ---
 
 # Compilation et essais
 
-Même outillage que DotPlayer : Rust `stable-x86_64-pc-windows-gnu` et MinGW-w64 dans le PATH.
+Même outillage qu'Oto Player : Rust `stable-x86_64-pc-windows-gnu` et MinGW-w64 dans le PATH.
 
 ```powershell
 cargo test

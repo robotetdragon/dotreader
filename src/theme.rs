@@ -1,9 +1,9 @@
-//! Couleurs et polices. Les palettes partent de celles de DotPlayer.
+//! Couleurs et polices. Les palettes partent de celles d'Oto Player.
 
 use crate::modele::{Police, Theme};
 use egui::{Color32, FontData, FontDefinitions, FontFamily, FontId};
 
-/// Corps de texte communs à DotPlayer et DotReader (voir Dot, dans docs/interface.md).
+/// Corps de texte communs à Oto Player et Oto Reader (voir Oto Design, dans docs/interface.md).
 pub mod corps {
     /// Étiquettes des molettes, en capitales mono.
     pub const ETIQUETTE: f32 = 11.0;

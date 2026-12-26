@@ -18,7 +18,7 @@ fn main() {
     let ico = std::path::Path::new(&std::env::var("OUT_DIR").expect("donné par cargo")).join("dotreader.ico");
     std::fs::write(&ico, fichier_ico(&[16, 24, 32, 48, 64, 256])).expect("écriture de l'icône");
     let mut r = winresource::WindowsResource::new();
-    r.set_icon(&ico.to_string_lossy()).set("ProductName", "DotReader").set("FileDescription", "DotReader");
+    r.set_icon(&ico.to_string_lossy()).set("ProductName", "Oto Reader").set("FileDescription", "Oto Reader");
     r.compile().expect("ressources Windows (windres avec MinGW, rc avec MSVC)");
 }
 

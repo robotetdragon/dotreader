@@ -1,14 +1,14 @@
 ---
 title: Architecture
 date: 2026-12-20
-tags: [dotreader, architecture]
+tags: [oto-reader, architecture]
 icon: LiNetwork
 sources: [src/main.rs, src/complet.rs, src/images.rs, src/formats.rs, src/suivi.rs, src/note.rs, src/opml.rs, src/app.rs, src/modele.rs, src/reseau.rs, src/recherche.rs, src/fusion.rs, src/synchro.rs, src/app/liaison.rs, src/app/trouves.rs, src/texte.rs, src/css.rs, src/lecture.rs, src/dessin.rs, src/theme.rs, src/systeme.rs, src/icone.rs, src/essai.rs, build.rs]
 ---
 
 # Architecture
 
-Un seul exécutable en Rust, avec egui/eframe 0.29 comme DotPlayer.
+Un seul exécutable en Rust, avec egui/eframe 0.29 comme Oto Player.
 
 | Module | Rôle |
 |---|---|

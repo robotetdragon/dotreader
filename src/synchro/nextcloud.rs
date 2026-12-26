@@ -56,7 +56,7 @@ struct Accord {
     app_password: String,
 }
 
-/// Fait autoriser DotReader dans le navigateur. Rend le compte et son mot de passe d'application.
+/// Fait autoriser Oto Reader dans le navigateur. Rend le compte et son mot de passe d'application.
 pub fn connecte(c: &Client, serveur: &str, ouvre: impl Fn(&str) -> bool, arret: &AtomicBool) -> Result<(Compte, String), String> {
     let r = envoie(c.post(format!("{serveur}/index.php/login/v2")), "Nextcloud")?;
     if r.status() == StatusCode::NOT_FOUND || r.status() == StatusCode::METHOD_NOT_ALLOWED {

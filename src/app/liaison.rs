@@ -394,13 +394,13 @@ impl App {
         let (note, couleur) = match &c.erreur {
             Some(e) => (erreur(e), p.accent_texte),
             None if attend && c.service == Service::Ftp => (tr("Connexion…").into(), p.ink),
-            None if attend => (tr("Autorise DotReader dans ton navigateur, puis reviens ici.").into(), p.ink),
+            None if attend => (tr("Autorise Oto Reader dans ton navigateur, puis reviens ici.").into(), p.ink),
             None => {
                 let t = match c.service {
-                    Service::Nextcloud => tr("Ton navigateur s’ouvrira pour autoriser DotReader. Ton mot de passe ne passe pas par l’appli."),
+                    Service::Nextcloud => tr("Ton navigateur s’ouvrira pour autoriser Oto Reader. Ton mot de passe ne passe pas par l’appli."),
                     Service::Ftp if c.en_clair => tr("Ton mot de passe passera en clair sur le réseau. Ne coche que pour un serveur chez toi."),
                     Service::Ftp => tr("La connexion est chiffrée. Le mot de passe est gardé dans le trousseau du système."),
-                    Service::Drive if c.cle => tr("Ton navigateur s’ouvrira. DotReader ne verra que son propre fichier, pas le reste de ton Drive."),
+                    Service::Drive if c.cle => tr("Ton navigateur s’ouvrira. Oto Reader ne verra que son propre fichier, pas le reste de ton Drive."),
                     Service::Drive => tr("Google demande une clé gratuite, à créer une seule fois sur console.cloud.google.com."),
                 };
                 (t.into(), p.dim)

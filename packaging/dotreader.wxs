@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Installateur Windows de DotReader (WiX 5), construit par packaging/build-msi.ps1.
+  Installateur Windows d'Oto Reader (WiX 5), construit par packaging/build-msi.ps1.
   Programme dans Program Files, raccourci dans le menu Démarrer. Les données de %APPDATA%\DotReader
   ne sont jamais touchées, même à la désinstallation.
   Variables (-d) : Version, Exe, Ico. UpgradeCode ne doit jamais changer : il relie les versions entre elles.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="DotReader" Manufacturer="DotReader" Version="$(var.Version)" UpgradeCode="f952f462-f5bf-4488-b91b-2874dac1660c"
+  <Package Name="Oto Reader" Manufacturer="Oto Reader" Version="$(var.Version)" UpgradeCode="f952f462-f5bf-4488-b91b-2874dac1660c"
            Scope="perMachine" Language="1036" Codepage="1252" Compressed="yes">
-    <SummaryInformation Description="DotReader, lecteur RSS" />
-    <MajorUpgrade DowngradeErrorMessage="Une version plus récente de DotReader est déjà installée." />
+    <SummaryInformation Description="Oto Reader, lecteur RSS" />
+    <MajorUpgrade DowngradeErrorMessage="Une version plus récente d'Oto Reader est déjà installée." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="dotreader.ico" SourceFile="$(var.Ico)" />
@@ -22,10 +22,10 @@
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
 
-    <Feature Id="Main" Title="DotReader">
+    <Feature Id="Main" Title="Oto Reader">
       <Component Directory="INSTALLFOLDER">
         <File Id="DotReaderExe" Name="DotReader.exe" Source="$(var.Exe)" KeyPath="yes">
-          <Shortcut Id="MenuDemarrer" Directory="ProgramMenuFolder" Name="DotReader" Description="Lecteur RSS"
+          <Shortcut Id="MenuDemarrer" Directory="ProgramMenuFolder" Name="Oto Reader" Description="Lecteur RSS"
                     WorkingDirectory="INSTALLFOLDER" Icon="dotreader.ico" Advertise="yes" />
         </File>
       </Component>

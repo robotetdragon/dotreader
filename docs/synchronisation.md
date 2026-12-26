@@ -1,7 +1,7 @@
 ---
 title: Synchronisation
 date: 2026-12-20
-tags: [dotreader, synchro]
+tags: [oto-reader, synchro]
 icon: LiRefreshCw
 sources: [src/synchro.rs, src/synchro/nextcloud.rs, src/synchro/ftp.rs, src/synchro/drive.rs, src/fusion.rs, src/app/liaison.rs]
 ---
@@ -12,8 +12,8 @@ Chaque machine lit et complète un même fichier, `dotreader.json`, rangé sur u
 
 | Service | Connexion | Emplacement |
 |---|---|---|
-| Nextcloud | Accord donné dans le navigateur, qui crée un accès propre à DotReader | dossier `DotReader` |
-| FTP | Adresse, identifiant, mot de passe. Chiffrée, sauf si on coche le contraire | dossier `DotReader`, dans le dossier indiqué |
+| Nextcloud | Accord donné dans le navigateur, qui crée un accès propre à Oto Reader | dossier `Oto Reader` |
+| FTP | Adresse, identifiant, mot de passe. Chiffrée, sauf si on coche le contraire | dossier `Oto Reader`, dans le dossier indiqué |
 | Google Drive | Accord donné dans le navigateur, avec une [clé Google](google-drive.md) | racine du Drive |
 
 Les mots de passe et jetons sont dans le trousseau du système, jamais dans un fichier.

@@ -1,7 +1,7 @@
 ---
 title: Copies de sécurité
 date: 2026-12-20
-tags: [dotreader, donnees, securite]
+tags: [oto-reader, donnees, securite]
 icon: LiArchiveRestore
 sources: [src/copies.rs]
 ---

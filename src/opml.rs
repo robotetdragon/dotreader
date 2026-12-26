@@ -56,7 +56,7 @@ pub fn cle(url: &str) -> String {
 }
 
 pub fn ecrit(flux: &[Flux]) -> String {
-    let mut s = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n  <head>\n    <title>Flux de DotReader</title>\n");
+    let mut s = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<opml version=\"2.0\">\n  <head>\n    <title>Flux d'Oto Reader</title>\n");
     s += &format!("    <dateCreated>{}</dateCreated>\n  </head>\n  <body>\n", chrono::Local::now().to_rfc2822());
     // les flux d'un même dossier se suivent
     for groupe in flux.chunk_by(|a, b| a.dossier == b.dossier) {

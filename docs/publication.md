@@ -1,14 +1,14 @@
 ---
 title: Publication
 date: 2026-12-20
-tags: [dotreader, publication, github]
+tags: [oto-reader, publication, github]
 icon: LiRocket
 sources: [.github/workflows/fabrique.yml, packaging/archive-linux.sh, packaging/installe.sh, packaging/build-msi.ps1, packaging/dotreader.wxs, build.rs, Cargo.toml]
 ---
 
 # Publication
 
-GitHub fabrique DotReader pour Windows et Linux à chaque envoi sur `main`, et publie une version quand on envoie une étiquette comme `v0.2.0`.
+GitHub fabrique Oto Reader pour Windows et Linux à chaque envoi sur `main`, et publie une version quand on envoie une étiquette comme `v0.2.0`.
 
 | Fichier publié | Contenu |
 |---|---|
@@ -21,7 +21,7 @@ Rien n'est publié si un essai échoue, si l'étiquette et `Cargo.toml` ne donne
 
 ## À faire une seule fois
 
-Fait le 20 décembre 2026 pour la clé de signature. À refaire seulement si la clé est perdue ; il faudrait alors réinstaller DotReader à la main sur chaque machine.
+Fait le 20 décembre 2026 pour la clé de signature. À refaire seulement si la clé est perdue ; il faudrait alors réinstaller Oto Reader à la main sur chaque machine.
 
 ### 1. Créer la clé de signature
 
@@ -76,7 +76,7 @@ Le résultat est `dist/dotreader-windows.msi`.
 
 `installe.sh` copie le programme dans `~/.local/bin` et l'ajoute au menu, sans droits administrateur. `sh installe.sh --retire` le désinstalle. Les flux et réglages, dans `~/.local/share/DotReader`, ne sont jamais touchés.
 
-`packaging/archive-linux.sh` prépare l'archive. La fabrication ouvre ensuite DotReader dans un Fedora vide pour vérifier qu'il démarre. Il faut un Linux avec glibc 2.39 ou plus : Fedora 40, Ubuntu 24.04.
+`packaging/archive-linux.sh` prépare l'archive. La fabrication ouvre ensuite Oto Reader dans un Fedora vide pour vérifier qu'il démarre. Il faut un Linux avec glibc 2.39 ou plus : Fedora 40, Ubuntu 24.04.
 
 ## Vérifier un fichier à la main
 

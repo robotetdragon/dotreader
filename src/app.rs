@@ -558,7 +558,7 @@ impl App {
     /// Au démarrage seulement : le résultat de la mise à jour qui vient d'avoir lieu, puis la recherche d'une autre.
     fn cherche_version(&mut self, ctx: &Context) {
         let texte = match std::env::args().nth(1).as_deref() {
-            Some(maj::FAITE) => Some(f!("DotReader {} est installé", env!("CARGO_PKG_VERSION"))),
+            Some(maj::FAITE) => Some(f!("Oto Reader {} est installé", env!("CARGO_PKG_VERSION"))),
             Some(maj::RATEE) => Some(tr("La mise à jour n’a pas été installée").into()),
             _ => None,
         };
@@ -1612,7 +1612,7 @@ impl App {
         }
         let y = r.center().y;
         ui.painter().circle_filled(pos2(r.left() + 25.0, y), 5.0, p.accent);
-        let nom = ui.painter().text(pos2(r.left() + 40.0, y), Align2::LEFT_CENTER, "DOTREADER", theme::mono(corps::NOTE), p.ink);
+        let nom = ui.painter().text(pos2(r.left() + 40.0, y), Align2::LEFT_CENTER, "OTO READER", theme::mono(corps::NOTE), p.ink);
 
         let etat = if !self.en_cours.is_empty() {
             tr("Actualisation…").to_string()
@@ -1682,7 +1682,7 @@ impl App {
             let texte = f!("Version {} disponible", m.neuve.version);
             ui.painter().text(pos2(z.left() - 12.0, y), Align2::RIGHT_CENTER, texte, police.clone(), p.dim);
             let b = dessin::pilule_dans(ui, p, z, Id::new("maj"), mot, police, !m.en_cours, true);
-            if b.on_hover_text(tr("Télécharge la nouvelle version, l’installe et rouvre DotReader")).clicked() {
+            if b.on_hover_text(tr("Télécharge la nouvelle version, l’installe et rouvre Oto Reader")).clicked() {
                 self.met_a_jour(&ctx);
             }
         }
@@ -2614,7 +2614,7 @@ impl App {
             ui.add_space(34.0);
             let (z, _) = ui.allocate_exact_size(vec2(dispo, 36.0), Sense::hover());
             ui.painter().text(z.left_center() + vec2(x, 0.0), Align2::LEFT_CENTER, tr("Réglages"), theme::gras(corps::PAGE), p.ink);
-            let version = concat!("DotReader ", env!("CARGO_PKG_VERSION"));
+            let version = concat!("Oto Reader ", env!("CARGO_PKG_VERSION"));
             ui.painter().text(z.left_center() + vec2(x + l, 2.0), Align2::RIGHT_CENTER, version, theme::sans(corps::COURANT), p.dim);
             ui.add_space(22.0);
             let rangee = |ui: &mut Ui, nom: &str, f: &mut dyn FnMut(&mut Ui)| {
@@ -2949,7 +2949,7 @@ impl App {
         let (note, couleur) = match (&a.erreur, a.cherche) {
             (Some(e), _) => (erreur(e), p.accent_texte),
             (_, true) => (tr("Recherche des flux du site…").into(), p.ink),
-            _ => (tr("Pas besoin de l’adresse du flux : DotReader le cherche sur le site.").into(), p.dim),
+            _ => (tr("Pas besoin de l’adresse du flux : Oto Reader le cherche sur le site.").into(), p.dim),
         };
         let champs = vec![(tr("Adresse du site, par exemple linuxfr.org"), &mut a.saisie, false)];
         let f = Fenetre { cle: "ajout", titre: tr("Ajouter un flux"), champs, case: None, bouton: tr("Ajouter"), note: &note, couleur, actif: !a.cherche };

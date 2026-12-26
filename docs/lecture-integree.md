@@ -1,7 +1,7 @@
 ---
 title: Lecture intégrée
 date: 2026-12-20
-tags: [dotreader, lecture, images]
+tags: [oto-reader, lecture, images]
 icon: LiBookOpen
 sources: [src/complet.rs, src/images.rs, src/formats.rs, src/texte.rs, src/lecture.rs]
 ---
@@ -10,7 +10,7 @@ sources: [src/complet.rs, src/images.rs, src/formats.rs, src/texte.rs, src/lectu
 
 ## Texte complet
 
-Quand un flux ne donne qu'un extrait, DotReader télécharge la page de l'article et en garde le texte, avec la bibliothèque `dom_smoothie` (un portage de Readability, le mode lecture de Firefox).
+Quand un flux ne donne qu'un extrait, Oto Reader télécharge la page de l'article et en garde le texte, avec la bibliothèque `dom_smoothie` (un portage de Readability, le mode lecture de Firefox).
 
 - **Déclenchement** : le texte du flux fait moins de 2000 lettres, ou finit par « … » ou « Lire la suite ». La page n'est demandée qu'après 0,4 seconde sur l'article.
 - **Contrôle** : la page n'est gardée que si elle donne au moins 20 % de texte en plus et parle du même sujet. Cela écarte les murs de cookies et les pages d'abonnement.
@@ -21,7 +21,7 @@ Quand un flux ne donne qu'un extrait, DotReader télécharge la page de l'articl
 Le texte complet est rangé dans `articles.json` (champ `complet`), et inclus dans les copies de sécurité pour les articles à lire plus tard.
 
 > [!NOTE]
-> DotReader lit la page publique, sans contourner les abonnements.
+> Oto Reader lit la page publique, sans contourner les abonnements.
 
 ## Images
 

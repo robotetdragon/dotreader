@@ -389,7 +389,7 @@ impl Coffre {
         Self { dossier, proteges: Default::default(), verrou: None }
     }
 
-    /// Faux si DotReader est déjà ouvert sur ces données : deux fenêtres s'effaceraient l'une l'autre.
+    /// Faux si Oto Reader est déjà ouvert sur ces données : deux fenêtres s'effaceraient l'une l'autre.
     pub fn reserve(&mut self) -> bool {
         let f = std::fs::create_dir_all(&self.dossier).and_then(|_| File::create(self.dossier.join("verrou")));
         // sans verrou possible (disque réseau…), mieux vaut s'ouvrir quand même

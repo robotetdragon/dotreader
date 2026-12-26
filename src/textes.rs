@@ -47,7 +47,7 @@ pub const TEXTES: &[[&str; 4]] = &[
     ["Réduire", "Minimize", "Minimizar", "Minimieren"],
 
     // barre du haut et messages
-    ["DotReader {} est installé", "DotReader {} is installed", "DotReader {} está instalado", "DotReader {} ist installiert"],
+    ["Oto Reader {} est installé", "Oto Reader {} is installed", "Oto Reader {} está instalado", "Oto Reader {} ist installiert"],
     ["La mise à jour n’a pas été installée", "The update was not installed", "La actualización no se ha instalado", "Das Update wurde nicht installiert"],
     ["Actualisation…", "Refreshing…", "Actualizando…", "Wird aktualisiert…"],
     ["Synchro impossible", "Sync failed", "Error de sincronización", "Sync fehlgeschlagen"],
@@ -67,7 +67,7 @@ pub const TEXTES: &[[&str; 4]] = &[
     ["Téléchargement…", "Downloading…", "Descargando…", "Wird geladen…"],
     ["Mettre à jour", "Update", "Actualizar", "Aktualisieren"],
     ["Version {} disponible", "Version {} available", "Versión {} disponible", "Version {} verfügbar"],
-    ["Télécharge la nouvelle version, l’installe et rouvre DotReader", "Downloads the new version, installs it and reopens DotReader", "Descarga la nueva versión, la instala y vuelve a abrir DotReader", "Lädt die neue Version, installiert sie und öffnet DotReader wieder"],
+    ["Télécharge la nouvelle version, l’installe et rouvre Oto Reader", "Downloads the new version, installs it and reopens Oto Reader", "Descarga la nueva versión, la instala y vuelve a abrir Oto Reader", "Lädt die neue Version, installiert sie und öffnet Oto Reader wieder"],
     ["Remis en non lu", "Marked as unread", "Marcado como no leído", "Als ungelesen markiert"],
     ["Marqué comme lu", "Marked as read", "Marcado como leído", "Als gelesen markiert"],
     ["1 article marqué lu", "1 article marked as read", "1 artículo marcado como leído", "1 Artikel als gelesen markiert"],
@@ -77,7 +77,7 @@ pub const TEXTES: &[[&str; 4]] = &[
     ["Cet article n’a pas de lien", "This article has no link", "Este artículo no tiene enlace", "Dieser Artikel hat keinen Link"],
     ["Impossible d’ouvrir le navigateur", "The browser could not be opened", "No se pudo abrir el navegador", "Der Browser ließ sich nicht öffnen"],
     ["{} supprimé", "{} deleted", "{} eliminado", "{} gelöscht"],
-    ["DotReader est déjà ouvert.", "DotReader is already open.", "DotReader ya está abierto.", "DotReader ist bereits geöffnet."],
+    ["Oto Reader est déjà ouvert.", "Oto Reader is already open.", "Oto Reader ya está abierto.", "Oto Reader ist bereits geöffnet."],
     ["Enregistrement impossible sur le disque", "Could not save to disk", "No se pudo guardar en el disco", "Speichern auf der Festplatte nicht möglich"],
 
     // liste de gauche et liste d'articles
@@ -195,7 +195,7 @@ pub const TEXTES: &[[&str; 4]] = &[
 
     // ajout d'un flux
     ["Recherche des flux du site…", "Looking for the site’s feeds…", "Buscando las fuentes del sitio…", "Feeds der Website werden gesucht…"],
-    ["Pas besoin de l’adresse du flux : DotReader le cherche sur le site.", "No need for the feed’s address: DotReader looks for it on the site.", "No hace falta la dirección de la fuente: DotReader la busca en el sitio.", "Die Adresse des Feeds ist nicht nötig: DotReader sucht ihn auf der Website."],
+    ["Pas besoin de l’adresse du flux : Oto Reader le cherche sur le site.", "No need for the feed’s address: Oto Reader looks for it on the site.", "No hace falta la dirección de la fuente: Oto Reader la busca en el sitio.", "Die Adresse des Feeds ist nicht nötig: Oto Reader sucht ihn auf der Website."],
     ["Adresse du site, par exemple linuxfr.org", "Site address, for example lwn.net", "Dirección del sitio, por ejemplo xataka.com", "Adresse der Website, zum Beispiel heise.de"],
     ["Ce flux est déjà dans ta liste.", "This feed is already in your list.", "Esta fuente ya está en tu lista.", "Dieser Feed ist schon in deiner Liste."],
     ["Tous les flux de ce site sont déjà dans ta liste.", "All of this site’s feeds are already in your list.", "Todas las fuentes de este sitio ya están en tu lista.", "Alle Feeds dieser Website sind schon in deiner Liste."],
@@ -301,11 +301,11 @@ pub const TEXTES: &[[&str; 4]] = &[
     ["{} sur Google Drive", "{} on Google Drive", "{} en Google Drive", "{} auf Google Drive"],
     [", sans chiffrement", ", not encrypted", ", sin cifrar", ", unverschlüsselt"],
     ["Connexion…", "Connecting…", "Conectando…", "Verbindung…"],
-    ["Autorise DotReader dans ton navigateur, puis reviens ici.", "Allow DotReader in your browser, then come back here.", "Autoriza DotReader en tu navegador y vuelve aquí.", "Erlaube DotReader in deinem Browser und komm dann zurück."],
-    ["Ton navigateur s’ouvrira pour autoriser DotReader. Ton mot de passe ne passe pas par l’appli.", "Your browser will open to allow DotReader. Your password does not go through the app.", "Se abrirá tu navegador para autorizar DotReader. Tu contraseña no pasa por la aplicación.", "Dein Browser öffnet sich, um DotReader zu erlauben. Dein Passwort geht nicht durch die App."],
+    ["Autorise Oto Reader dans ton navigateur, puis reviens ici.", "Allow Oto Reader in your browser, then come back here.", "Autoriza Oto Reader en tu navegador y vuelve aquí.", "Erlaube Oto Reader in deinem Browser und komm dann zurück."],
+    ["Ton navigateur s’ouvrira pour autoriser Oto Reader. Ton mot de passe ne passe pas par l’appli.", "Your browser will open to allow Oto Reader. Your password does not go through the app.", "Se abrirá tu navegador para autorizar Oto Reader. Tu contraseña no pasa por la aplicación.", "Dein Browser öffnet sich, um Oto Reader zu erlauben. Dein Passwort geht nicht durch die App."],
     ["Ton mot de passe passera en clair sur le réseau. Ne coche que pour un serveur chez toi.", "Your password will cross the network unencrypted. Only tick this for a server at home.", "Tu contraseña viajará sin cifrar por la red. Márcalo solo para un servidor en tu casa.", "Dein Passwort geht unverschlüsselt durchs Netz. Nur für einen Server bei dir zu Hause ankreuzen."],
     ["La connexion est chiffrée. Le mot de passe est gardé dans le trousseau du système.", "The connection is encrypted. The password is kept in the system keychain.", "La conexión está cifrada. La contraseña se guarda en el llavero del sistema.", "Die Verbindung ist verschlüsselt. Das Passwort liegt im Schlüsselbund des Systems."],
-    ["Ton navigateur s’ouvrira. DotReader ne verra que son propre fichier, pas le reste de ton Drive.", "Your browser will open. DotReader will only see its own file, not the rest of your Drive.", "Se abrirá tu navegador. DotReader solo verá su propio archivo, no el resto de tu Drive.", "Dein Browser öffnet sich. DotReader sieht nur seine eigene Datei, nicht den Rest deines Drive."],
+    ["Ton navigateur s’ouvrira. Oto Reader ne verra que son propre fichier, pas le reste de ton Drive.", "Your browser will open. Oto Reader will only see its own file, not the rest of your Drive.", "Se abrirá tu navegador. Oto Reader solo verá su propio archivo, no el resto de tu Drive.", "Dein Browser öffnet sich. Oto Reader sieht nur seine eigene Datei, nicht den Rest deines Drive."],
     ["Google demande une clé gratuite, à créer une seule fois sur console.cloud.google.com.", "Google asks for a free key, to be created once on console.cloud.google.com.", "Google pide una clave gratuita, que se crea una sola vez en console.cloud.google.com.", "Google verlangt einen kostenlosen Schlüssel, einmalig erstellt auf console.cloud.google.com."],
     ["Relier {}", "Connect {}", "Conectar {}", "{} verbinden"],
     ["un serveur FTP", "an FTP server", "un servidor FTP", "FTP-Server"],
@@ -317,8 +317,8 @@ pub const TEXTES: &[[&str; 4]] = &[
     ["Choisir la clé", "Choose the key", "Elegir la clave", "Schlüssel wählen"],
     ["Clé Google", "Google key", "Clave de Google", "Google-Schlüssel"],
     ["Clé Google (JSON)", "Google key (JSON)", "Clave de Google (JSON)", "Google-Schlüssel (JSON)"],
-    ["DotReader a reçu l’accord. Tu peux fermer cette page.", "DotReader has been allowed. You can close this page.", "DotReader ha recibido la autorización. Puedes cerrar esta página.", "DotReader hat die Erlaubnis erhalten. Du kannst diese Seite schließen."],
-    ["DotReader n’a pas reçu l’accord. Tu peux fermer cette page.", "DotReader was not allowed. You can close this page.", "DotReader no ha recibido la autorización. Puedes cerrar esta página.", "DotReader hat die Erlaubnis nicht erhalten. Du kannst diese Seite schließen."],
+    ["Oto Reader a reçu l’accord. Tu peux fermer cette page.", "Oto Reader has been allowed. You can close this page.", "Oto Reader ha recibido la autorización. Puedes cerrar esta página.", "Oto Reader hat die Erlaubnis erhalten. Du kannst diese Seite schließen."],
+    ["Oto Reader n’a pas reçu l’accord. Tu peux fermer cette page.", "Oto Reader was not allowed. You can close this page.", "Oto Reader no ha recibido la autorización. Puedes cerrar esta página.", "Oto Reader hat die Erlaubnis nicht erhalten. Du kannst diese Seite schließen."],
 
     // pannes : elles naissent et s'enregistrent en français, et sont traduites à l'affichage
     ["Ce flux n’a pas pu être lu.", "This feed could not be read.", "No se pudo leer esta fuente.", "Dieser Feed konnte nicht gelesen werden."],
@@ -353,7 +353,7 @@ pub const TEXTES: &[[&str; 4]] = &[
     ["La clé n’a pas pu être enregistrée.", "The key could not be saved.", "No se pudo guardar la clave.", "Der Schlüssel konnte nicht gespeichert werden."],
     ["La clé Google est introuvable. Reconnecte Google Drive.", "The Google key cannot be found. Reconnect Google Drive.", "No se encuentra la clave de Google. Vuelve a conectar Google Drive.", "Der Google-Schlüssel wurde nicht gefunden. Verbinde Google Drive neu."],
     ["Le fichier de synchro est illisible. Il n’a pas été touché.", "The sync file cannot be read. It was left untouched.", "El archivo de sincronización no se puede leer. No se ha modificado.", "Die Sync-Datei ist nicht lesbar. Sie wurde nicht verändert."],
-    ["Une autre machine a une version plus récente. Mets DotReader à jour ici.", "Another computer has a newer version. Update DotReader here.", "Otro equipo tiene una versión más reciente. Actualiza DotReader aquí.", "Ein anderer Rechner hat eine neuere Version. Aktualisiere DotReader hier."],
+    ["Une autre machine a une version plus récente. Mets Oto Reader à jour ici.", "Another computer has a newer version. Update Oto Reader here.", "Otro equipo tiene una versión más reciente. Actualiza Oto Reader aquí.", "Ein anderer Rechner hat eine neuere Version. Aktualisiere Oto Reader hier."],
     ["Le fichier de synchro est occupé. Nouvel essai plus tard.", "The sync file is busy. Will try again later.", "El archivo de sincronización está ocupado. Se reintentará más tarde.", "Die Sync-Datei ist belegt. Neuer Versuch später."],
     ["Le trousseau du système est indisponible.", "The system keychain is unavailable.", "El llavero del sistema no está disponible.", "Der Schlüsselbund des Systems ist nicht verfügbar."],
     ["Le mot de passe n’est plus dans le trousseau du système. Reconnecte-toi.", "The password is no longer in the system keychain. Reconnect.", "La contraseña ya no está en el llavero del sistema. Vuelve a conectarte.", "Das Passwort ist nicht mehr im Schlüsselbund des Systems. Melde dich neu an."],

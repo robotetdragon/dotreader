@@ -1,7 +1,7 @@
 ---
 title: Avancement
 date: 2026-12-20
-tags: [dotreader, suivi]
+tags: [oto-reader, suivi]
 icon: LiListChecks
 ---
 
@@ -37,8 +37,9 @@ icon: LiListChecks
 - [x] 7. Mise à jour en un clic : réussie en vrai sous Windows, de la 0.1.3 à la 0.1.4
 - [x] Ajout : quatre langues, français, anglais, espagnol et allemand
 - [x] Fiabilité (0.3.0) : une seule fenêtre à la fois, écritures retentées après un échec, fichier inaccessible jamais écrasé, état lu / non lu gardé après une restauration avec synchro, téléchargement limité à 60 s, vignettes ratées redemandées, OPML en ISO-8859-1
-- [x] Ajout : CSS des articles, menu en bas de la colonne des flux, design system commun avec DotPlayer (0.3.0)
+- [x] Ajout : CSS des articles, menu en bas de la colonne des flux, design system commun avec Oto Player (0.3.0)
 - [x] Ajout : barre de lecture en molettes, curseur de largeur du texte, clics des commandes sous Windows (0.4.0)
+- [x] DotReader devient Oto Reader (non publié)
 
 ## Versions publiées
 
@@ -57,7 +58,7 @@ La 0.1.2 n'a pas été publiée.
 ## À vérifier en vrai
 
 - La synchronisation avec un vrai compte Nextcloud.
-- DotReader sur le ThinkPad sous Fedora, mise à jour comprise.
+- Oto Reader sur le ThinkPad sous Fedora, mise à jour comprise.
 - Les textes anglais, espagnols et allemands, à faire relire par des personnes dont c'est la langue.
 
 ## Idées proposées, pas décidées

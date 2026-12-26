@@ -1,7 +1,7 @@
 ---
 title: Interface
 date: 2026-12-20
-tags: [dotreader, ui, design]
+tags: [oto-reader, ui, design]
 icon: LiPalette
 sources: [src/app.rs, src/theme.rs, src/dessin.rs]
 ---
@@ -79,7 +79,7 @@ Il n'y a pas de moteur web : `src/css.rs` lit les règles et `src/lecture.rs` le
 
 ## Design system
 
-DotPlayer et DotReader partagent les mêmes gris, mesures et icônes ; chacun garde son accent. Les valeurs sont dans `src/theme.rs` : `corps` (tailles de texte), `rond` (arrondis) et `TRAIT` (épaisseur des icônes). Leur référence est Dot, le design system, dans le dossier voisin `../design-system` (sa page : `apercu-visuel.html`).
+Oto Player et Oto Reader partagent les mêmes gris, mesures et icônes ; chacun garde son accent. Les valeurs sont dans `src/theme.rs` : `corps` (tailles de texte), `rond` (arrondis) et `TRAIT` (épaisseur des icônes). Leur référence est Oto Design, le design system, dans le dossier voisin `../design-system` (sa page : `apercu-visuel.html`).
 
 | Jeton | Valeurs |
 |---|---|
@@ -97,7 +97,7 @@ DotPlayer et DotReader partagent les mêmes gris, mesures et icônes ; chacun ga
 | **Sombre** (par défaut) | noir `#000000` | corail `#FF6B52` |
 | **Clair** | gris `#E9E9E6`, touches blanches avec ombre portée | orange `#FF4F00` |
 
-Les palettes partent de `theme.rs` de DotPlayer. Le texte secondaire du thème clair est plus foncé (`#66665F` au lieu de `#8C8C86`) pour rester lisible en petit.
+Les palettes partent de `theme.rs` d'Oto Player. Le texte secondaire du thème clair est plus foncé (`#66665F` au lieu de `#8C8C86`) pour rester lisible en petit.
 
 ## Raccourcis
 
@@ -121,7 +121,7 @@ Les palettes partent de `theme.rs` de DotPlayer. Le texte secondaire du thème c
 
 ## Langues
 
-Français, anglais, espagnol, allemand. Au premier lancement, DotReader prend la langue du système, ou l'anglais s'il ne la connaît pas. Le choix fait dans les réglages reste sur cette machine.
+Français, anglais, espagnol, allemand. Au premier lancement, Oto Reader prend la langue du système, ou l'anglais s'il ne la connaît pas. Le choix fait dans les réglages reste sur cette machine.
 
 - Le texte français sert de clé : `tr("Réglages")`, ou `f!("{} flux ajoutés", n)` quand il contient une valeur.
 - `src/textes.rs` donne les quatre versions de chaque texte. Un test échoue si un texte passé à `tr` ou `f!` n'y est pas.

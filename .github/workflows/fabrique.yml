@@ -178,4 +178,4 @@ jobs:
       - name: Publication
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" fichiers/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "$NOTE" --title "DotReader ${GITHUB_REF_NAME#v}"
+        run: gh release create "$GITHUB_REF_NAME" fichiers/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "$NOTE" --title "Oto Reader ${GITHUB_REF_NAME#v}"

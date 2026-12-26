@@ -1,5 +1,5 @@
 ﻿# Construit l'installateur à partir de la version finale déjà compilée (cargo build --release).
-# WiX 5 : dans le PATH (dotnet tool install --global wix --version 5.0.2), ou celui de DotPlayer.
+# WiX 5 : dans le PATH (dotnet tool install --global wix --version 5.0.2), ou celui d'Oto Player.
 param([string]$Sortie = 'dist\dotreader-windows.msi')
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)

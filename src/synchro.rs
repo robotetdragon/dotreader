@@ -157,7 +157,7 @@ fn dechiffre(corps: &[u8]) -> Result<Partage, String> {
     let illisible = |_| "Le fichier de synchro est illisible. Il n’a pas été touché.".to_string();
     let v: serde_json::Value = serde_json::from_slice(corps).map_err(illisible)?;
     if v["format"].as_u64().is_some_and(|f| f > FORMAT as u64) {
-        return Err("Une autre machine a une version plus récente. Mets DotReader à jour ici.".into());
+        return Err("Une autre machine a une version plus récente. Mets Oto Reader à jour ici.".into());
     }
     serde_json::from_value(v).map_err(illisible)
 }
@@ -225,7 +225,7 @@ pub fn client(machine: &str, presse: bool) -> Result<Client, String> {
     let (c, t) = if presse { (2, 5) } else { (10, 30) };
     Client::builder()
         // c'est aussi le nom de l'appareil dans les réglages de sécurité de Nextcloud
-        .user_agent(format!("DotReader ({machine})"))
+        .user_agent(format!("Oto Reader ({machine})"))
         .connect_timeout(Duration::from_secs(c))
         .timeout(Duration::from_secs(t))
         // suivre une redirection pourrait envoyer le mot de passe ailleurs

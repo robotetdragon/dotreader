@@ -39,7 +39,7 @@ pub fn machine() -> String {
     if nom.is_empty() { "machine".into() } else { nom }
 }
 
-/// Les copies d'une machine, de la plus ancienne à la plus récente. Ne retient que les noms écrits par DotReader.
+/// Les copies d'une machine, de la plus ancienne à la plus récente. Ne retient que les noms écrits par Oto Reader.
 fn de_la_machine(dossier: &Path, machine: &str) -> Vec<(NaiveDateTime, PathBuf)> {
     let debut = format!("dotreader-copie-{machine}-");
     let mut v: Vec<_> = std::fs::read_dir(dossier)
